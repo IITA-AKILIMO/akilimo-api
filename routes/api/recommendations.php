@@ -30,6 +30,12 @@ Route::middleware(['throttle:read', 'auth.token:reports:read'])
     ->get('v1/recommendations/reports/{report}', [RecommendationController::class, 'reportLinks'])
     ->whereUuid('report');
 
+// Progress and result of a recommendation queued while the compute service was unreachable: the request_id is the secret,
+// and a farmer's own advice is shown only to that account (farmer.optional)
+Route::middleware(['throttle:read', 'farmer.optional'])
+    ->get('v1/recommendations/{requestId}', [RecommendationController::class, 'show'])
+    ->whereUuid('requestId');
+
 Route::middleware(['throttle:read', 'auth.token:recommendations:read'])->group(function () {
     Route::get('v1/recommendations', [RecommendationController::class, 'index']);
 });

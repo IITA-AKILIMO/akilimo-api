@@ -16,6 +16,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Class ApiRequest
  *
+ * @property Carbon|null $completed_at
+ * @property int $compute_attempts
+ * @property string|null $compute_last_error
+ * @property string|null $compute_status
  * @property string|null $country_code
  * @property Carbon|null $created_at
  * @property string|null $device_token
@@ -46,6 +50,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ApiRequest newModelQuery()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ApiRequest newQuery()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ApiRequest query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|ApiRequest whereCompletedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|ApiRequest whereComputeAttempts($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|ApiRequest whereComputeLastError($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|ApiRequest whereComputeStatus($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ApiRequest whereCountryCode($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ApiRequest whereCreatedAt($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ApiRequest whereDeviceToken($value)
@@ -93,6 +101,8 @@ class ApiRequest extends BaseModel
         'request_started_at' => 'datetime',
         'request_duration_ms' => 'int',
         'plumber_response' => 'json',
+        'compute_attempts' => 'int',
+        'completed_at' => 'datetime',
     ];
 
     protected $hidden = [
@@ -122,6 +132,10 @@ class ApiRequest extends BaseModel
         'request_started_at',
         'request_duration_ms',
         'plumber_response',
+        'compute_status',
+        'compute_attempts',
+        'compute_last_error',
+        'completed_at',
     ];
 
     public function user(): BelongsTo

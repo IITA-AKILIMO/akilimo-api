@@ -12,8 +12,11 @@ use App\Data\AkilimoComputeData;
 use App\Data\ComputeRequestData;
 use App\Data\FertilizerData;
 use App\Data\UserInfoData;
+use App\Enums\ComputeStatus;
+use App\Exceptions\ComputeUnavailableException;
 use App\Exceptions\RecommendationException;
 use App\Mail\RecommendationReportMail;
+use App\Models\ApiRequest;
 use App\Repositories\ApiRequestRepo;
 use App\Repositories\FertilizerRepo;
 use Carbon\Carbon;
@@ -55,9 +58,14 @@ class RecommendationService
         // A farmer with an account keeps a saved row of their own, so their result is cached apart from the shared one:
         // a shared hit would log nothing for them, and the row it was logged under belongs to someone else.
         $cacheKey = $this->generateCacheKey($droidRequest) . ($userId !== null ? ":user:{$userId}" : '');
-        $result = Cache::remember($cacheKey, $this->cacheTTL, function () use ($droidRequest, $userId) {
-            return $this->performComputation($droidRequest, $userId);
-        });
+        try {
+            $result = Cache::remember($cacheKey, $this->cacheTTL, function () use ($droidRequest, $userId) {
+                return $this->performComputation($droidRequest, $userId);
+            });
+        } catch (ComputeUnavailableException $unavailable) {
+            // The compute service is down: the request is saved and retried on the queue (nothing is cached for it)
+            return app(ComputeFallbackService::class)->defer($unavailable);
+        }
 
         // Anonymous calls always get a fresh request_id: each HTTP call is a distinct trace event even when the
         // result is served from cache. A signed-in farmer keeps the id of their saved row, so the app can match its
@@ -182,32 +190,18 @@ class RecommendationService
         try {
             $computeResp = $this->akilimoComputeService->compute($akilimoComputeData);
 
-            // The PDFs (base64) go to the report store, never into the request log or the cache
-            $reports = Arr::pull($computeResp, 'reports');
-            $files = is_array($reports) && $reports !== [] ? $this->reportService()->store($requestUuid, $reports) : [];
-
-            $this->updateRequestLogResponse($requestLog->id, $computeResp, $startedAt);
-
-            return [
-                '_report' => $files === [] ? null : [
-                    'id' => $requestUuid,
-                    'files' => $files,   // kept with the cached answer, so a later link needs no look-up in the store
-                    'owner' => $this->reportOwner($droidRequest),
-                ],
-                'request_id' => $requestUuid,
-                'status' => Arr::get($computeResp, 'status', 'success'),
-                'version' => Arr::get($computeResp, 'version'),
-                'data' => [
-                    'rec_type' => Arr::get($computeResp, 'data.rec_type'),
-                    'recommendation' => Arr::get($computeResp, 'data.recommendation'),
-                    'data' => Arr::get($computeResp, 'data.data', []),
-                    'fertilizer_rates' => Arr::get($computeResp, 'data.fertilizer_rates', []),
-                ],
-            ];
+            return $this->recordResult($requestUuid, $requestLog->id, $computeResp, $startedAt, $droidRequest);
         } catch (RecommendationException $ex) {
+            if (ComputeFallbackService::enabled() && ComputeFallbackService::isUnreachable($ex)) {
+                throw new ComputeUnavailableException($requestUuid, $requestLog->id, $ex->getMessage(), $ex);
+            }
             $this->updateRequestLogResponse($requestLog->id, $ex->body, $startedAt);
             throw $ex;
         } catch (ConnectionException $ex) {
+            if (ComputeFallbackService::enabled()) {
+                throw new ComputeUnavailableException($requestUuid, $requestLog->id, $ex->getMessage(), $ex);
+            }
+
             // Network/timeout/DNS failures
             $errorBody = [
                 'error' => 'Connection failed',
@@ -219,6 +213,9 @@ class RecommendationService
 
             throw RecommendationException::serviceUnavailable('Recommendation service is unreachable');
         } catch (RequestException $ex) {
+            if (ComputeFallbackService::enabled() && ComputeFallbackService::isUnreachable($ex)) {
+                throw new ComputeUnavailableException($requestUuid, $requestLog->id, $ex->getMessage(), $ex);
+            }
             // HTTP errors (4xx, 5xx responses)
             $statusCode = $ex->response->status();
             $responseBody = $ex->response->json() ?? [];
@@ -271,6 +268,107 @@ class RecommendationService
             );
         }
 
+    }
+
+    /**
+     * Stores a compute answer the way every computation does: the PDFs go to the report store (never into the log or the
+     * cache), the answer to the request log, and the shape the API returns (and caches) is built.
+     *
+     * @return array<string, mixed> the cacheable result, with `_report` for the owner check in compute()
+     */
+    private function recordResult(string $requestUuid, int $logId, array $computeResp, Carbon $startedAt, array $droidRequest): array
+    {
+        // The PDFs (base64) go to the report store, never into the request log or the cache
+        $reports = Arr::pull($computeResp, 'reports');
+        $files = is_array($reports) && $reports !== [] ? $this->reportService()->store($requestUuid, $reports) : [];
+
+        $this->updateRequestLogResponse($logId, $computeResp, $startedAt);
+
+        return [
+            '_report' => $files === [] ? null : [
+                'id' => $requestUuid,
+                'files' => $files,   // kept with the cached answer, so a later link needs no look-up in the store
+                'owner' => $this->reportOwner($droidRequest),
+            ],
+            'request_id' => $requestUuid,
+            ...$this->shapeResponse($computeResp),
+        ];
+    }
+
+    /** The part of a compute answer a client gets (status, version, data), also read back from a stored answer. */
+    private function shapeResponse(array $computeResp): array
+    {
+        return [
+            'status' => Arr::get($computeResp, 'status', 'success'),
+            'version' => Arr::get($computeResp, 'version'),
+            'data' => [
+                'rec_type' => Arr::get($computeResp, 'data.rec_type'),
+                'recommendation' => Arr::get($computeResp, 'data.recommendation'),
+                'data' => Arr::get($computeResp, 'data.data', []),
+                'fertilizer_rates' => Arr::get($computeResp, 'data.fertilizer_rates', []),
+            ],
+        ];
+    }
+
+    /**
+     * Computes a request that was queued because the compute service was unreachable (the job's attempt), from the payload
+     * that was logged then, and stores the result exactly as a normal computation does: request log, report store, report
+     * email and the result cache, so the same inputs asked again are answered from it.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws RecommendationException|ConnectionException|RequestException when the call fails (the caller decides whether to retry)
+     */
+    public function completeQueued(ApiRequest $row): array
+    {
+        $droidRequest = (array)$row->droid_request;
+        $startedAt = Carbon::now();
+
+        $computeResp = $this->akilimoComputeService->computePayload($this->payloadFromLog((array)$row->plumber_request));
+        $result = $this->recordResult($row->request_id, $row->id, $computeResp, $startedAt, $droidRequest);
+
+        $userId = $row->user_id !== null ? (int)$row->user_id : null;
+        Cache::put($this->generateCacheKey($droidRequest) . ($userId !== null ? ":user:{$userId}" : ''), $result, $this->cacheTTL);
+
+        if ($result['_report'] !== null) {
+            $this->sendReportEmail($droidRequest, $result['_report']);
+        }
+
+        return $result;
+    }
+
+    /**
+     * What a client sees of a request that went through the fallback (GET /v1/recommendations/{request_id}): queued, the result
+     * once completed, or failed. Null for a request that never needed the fallback, that does not exist, or that belongs to
+     * another farmer: the request_id is a secret, so an account's advice is only ever shown to that account.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function queuedResult(string $requestId, ?int $farmerId): ?array
+    {
+        $row = $this->apiRequestRepo->findByRequestId($requestId);
+        if ($row === null || $row->compute_status === null || ($row->user_id !== null && (int)$row->user_id !== $farmerId)) {
+            return null;
+        }
+
+        $base = ['request_id' => $row->request_id, 'compute_status' => $row->compute_status->value];
+
+        return match ($row->compute_status) {
+            ComputeStatus::Queued => $base + ['status' => 'queued', 'queued' => true, 'data' => [], 'report' => null],
+            ComputeStatus::Failed => $base + [
+                'status' => 'failed',
+                'message' => 'The advice could not be prepared because the recommendation service was not available. Please try again later.',
+                'data' => [],
+                'report' => null,
+            ],
+            ComputeStatus::Completed => $base + $this->shapeResponse((array)$row->plumber_response) + ['report' => $this->reportService()->links($row->request_id)],
+        };
+    }
+
+    /** The compute service's payload from a logged one: the log keeps the fertilizers nested, the service expects them at the top. */
+    private function payloadFromLog(array $plumberRequest): array
+    {
+        return Arr::except($plumberRequest, ['fertilizers']) + (array)($plumberRequest['fertilizers'] ?? []);
     }
 
     /**
@@ -386,9 +484,7 @@ class RecommendationService
      */
     public function regenerateReport(string $requestId, array $plumberRequest): ?array
     {
-        // The log keeps the fertilizers nested, as AkilimoComputeData holds them; the service expects them at the top
-        $payload = Arr::except($plumberRequest, ['fertilizers']) + (array)($plumberRequest['fertilizers'] ?? []);
-        $payload = array_merge($payload, ['returnPdf' => true, 'email' => false, 'SMS' => false, 'requestId' => $requestId]);
+        $payload = array_merge($this->payloadFromLog($plumberRequest), ['returnPdf' => true, 'email' => false, 'SMS' => false, 'requestId' => $requestId]);
 
         $reports = Arr::get($this->akilimoComputeService->computePayload($payload), 'reports');
         $files = is_array($reports) && $reports !== [] ? $this->reportService()->store($requestId, $reports) : [];
