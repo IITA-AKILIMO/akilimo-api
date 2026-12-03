@@ -10,7 +10,7 @@ importers:
     dependencies:
       '@inertiajs/react':
         specifier: ^3.11.0
-        version: 3.11.0(@types/react-dom@19.3.0(@types/react@19.3.2))(@types/react@19.3.2)(axios@1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 3.11.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(axios@1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/leaflet':
         specifier: ^1.9.23
         version: 1.9.23
@@ -31,11 +31,11 @@ importers:
         version: 5.0.0(leaflet@1.9.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@types/react':
-        specifier: ^19.3.2
-        version: 19.3.2
+        specifier: ^19.3.3
+        version: 19.3.3
       '@types/react-dom':
         specifier: ^19.3.0
-        version: 19.3.0(@types/react@19.3.2)
+        version: 19.3.0(@types/react@19.3.3)
       '@vitejs/plugin-react':
         specifier: ^6.3.0
         version: 6.3.0(vite@8.3.8(sass@1.108.2))
@@ -323,8 +323,8 @@ packages:
     peerDependencies:
       '@types/react': ^19.3.0
 
-  '@types/react@19.3.2':
-    resolution: {integrity: sha512-0QJbb58RxWJL3VAa5tvk7QhJamz0S+MpFL2xDuF/+THRR+kldyhPjRZ1iwvK45AEHZ1BVGS3otPsl7QlNVRizQ==}
+  '@types/react@19.3.3':
+    resolution: {integrity: sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog==}
 
   '@vitejs/plugin-react@6.3.0':
     resolution: {integrity: sha512-H9E955aVvD2F4zNHCw4eIZbIfF6xKldlh7MNu+hSU7xwQzh65lI/N+CJWqmfhi0PEjDXIt/H7T7J/4wU63KJiw==}
@@ -830,7 +830,7 @@ snapshots:
     optionalDependencies:
       axios: 1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
 
-  '@inertiajs/react@3.11.0(@types/react-dom@19.3.0(@types/react@19.3.2))(@types/react@19.3.2)(axios@1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@inertiajs/react@3.11.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(axios@1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@inertiajs/core': 3.11.0(axios@1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))
       es-toolkit: 1.53.2
@@ -838,8 +838,8 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
     optionalDependencies:
-      '@types/react': 19.3.2
-      '@types/react-dom': 19.3.0(@types/react@19.3.2)
+      '@types/react': 19.3.3
+      '@types/react-dom': 19.3.0(@types/react@19.3.3)
     transitivePeerDependencies:
       - axios
 
@@ -991,11 +991,11 @@ snapshots:
     dependencies:
       '@types/geojson': 7946.0.16
 
-  '@types/react-dom@19.3.0(@types/react@19.3.2)':
+  '@types/react-dom@19.3.0(@types/react@19.3.3)':
     dependencies:
-      '@types/react': 19.3.2
+      '@types/react': 19.3.3
 
-  '@types/react@19.3.2':
+  '@types/react@19.3.3':
     dependencies:
       csstype: 3.2.4
 
