@@ -24,6 +24,11 @@ class RecommendationResource extends JsonResource
             'data' => $this->resource['data'] ?? [],
             // Signed, expiring download link of the PDF report ({url, expires_at, files}), or null
             'report' => $this->resource['report'] ?? null,
+            // Only for a request that went through the fallback (compute service unreachable): queued, completed or failed
+            'compute_status' => $this->when(isset($this->resource['compute_status']), fn () => $this->resource['compute_status']),
+            'message' => $this->when(isset($this->resource['message']), fn () => $this->resource['message']),
+            // Queued: seconds to wait before polling `GET /v1/recommendations/{request_id}` again (a push also arrives)
+            'retry_after' => $this->when(($this->resource['queued'] ?? false) === true, fn () => (int)(config('compute-fallback.backoff_seconds')[0] ?? 30)),
         ];
     }
 }

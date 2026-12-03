@@ -8,6 +8,7 @@
 
 namespace App\Repositories;
 
+use App\Enums\ComputeStatus;
 use App\Models\ApiRequest;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -76,7 +77,7 @@ class ApiRequestRepo extends BaseRepo
     public function paginateForUser(int $userId, int $perPage = 20): LengthAwarePaginator
     {
         return $this->model->newQuery()
-            ->select(['id', 'request_id', 'country_code', 'use_case', 'fr', 'ic', 'pp', 'sph', 'spp', 'request_duration_ms', 'created_at'])
+            ->select(['id', 'request_id', 'country_code', 'use_case', 'fr', 'ic', 'pp', 'sph', 'spp', 'request_duration_ms', 'compute_status', 'created_at'])
             ->where('user_id', $userId)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -159,5 +160,34 @@ class ApiRequestRepo extends BaseRepo
     {
         return $this->query()->whereIn('user_id', $userIds)->whereNotNull('phone_number')->orderBy('created_at')
             ->get(['user_id', 'phone_number'])->mapWithKeys(fn ($row) => [(int)$row->user_id => (string)$row->phone_number])->all();
+    }
+
+    public function findByRequestId(string $requestId): ?ApiRequest
+    {
+        return $this->model->newQuery()->where('request_id', $requestId)->first();
+    }
+
+    /** Counts a compute attempt of a queued request and keeps the reason it failed (the job retries). */
+    public function recordComputeAttempt(int $id, int $attempts, ?string $error): void
+    {
+        $this->query()->whereKey($id)->where('compute_status', ComputeStatus::Queued->value)->update([
+            'compute_attempts' => min($attempts, 255),
+            'compute_last_error' => $error !== null ? mb_substr($error, 0, 255) : null,
+        ]);
+    }
+
+    /**
+     * Ends the fallback of a queued request as completed or failed. Only a request that is still queued moves, in one
+     * conditional UPDATE, so a job that runs twice settles it (and so notifies the farmer) once.
+     *
+     * @return bool whether this call settled it
+     */
+    public function settleCompute(int $id, ComputeStatus $to, ?string $error = null): bool
+    {
+        return $this->query()->whereKey($id)->where('compute_status', ComputeStatus::Queued->value)->update([
+            'compute_status' => $to->value,
+            'compute_last_error' => $error !== null ? mb_substr($error, 0, 255) : null,
+            'completed_at' => now(),
+        ]) > 0;
     }
 }

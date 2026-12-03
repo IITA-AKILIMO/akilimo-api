@@ -47,6 +47,7 @@ Client → ComputeRequest (validation) → RecommendationController
 **Services** (`app/Service/`) — Core services:
 - `RecommendationService` — orchestrates computation, handles caching (configurable TTL), logs all requests to `api_requests`, maps fertilizer data, transforms request/response.
 - `AkilimoComputeService` — HTTP client for the external Akilimo Compute service. Configurable via `config/akilimo-compute.php` (`base_url`, `endpoint`, `timeout` defaults to 120s, `retries` defaults to 3, `logging`).
+- `ComputeFallbackService` — when the Akilimo Compute service is unreachable (connection error, timeout, 5xx; never a 4xx) `RecommendationService::compute()` saves the logged request as `api_requests.compute_status = queued` and answers `202` with the `request_id`; the queued job `ProcessQueuedCompute` retries up to 5 times with backoff (`RecommendationService::completeQueued()` stores the result like a normal compute), then the farmer gets one private push through `MessageService::publishPrivate` (carries `request_id`; also `messages.request_id` in the sync). The client polls `GET /v1/recommendations/{request_id}` (404 unless the row went through the fallback; an account's advice only to that account). Config `config/compute-fallback.php`; see `docs/COMPUTE_FALLBACK.md`.
 - `AuthService` — handles login (user lookup, password verification, token minting) and token revocation. Keep auth logic here; `AuthController` is thin.
 - `FarmerAccountService` — optional farmer accounts: register, login, consent, email verification and password reset codes (hashed, in the cache), claiming a phone's earlier advice by `device_token`, account deletion. `SocialSignInService` — Google and other providers through Laravel Socialite (access-token flow). Both are used by `AccountController` and `AccountHistoryController`; see `docs/FARMER_ACCOUNTS_API.md`. `MessageService` stores messages for the mobile app and queues their push (`JobsPushMessage`, the only code that calls FCM) to FCM topics, or to individual phones (`publishPrivate`: a farmer account or a `device_token` as recipient, one push per registered `push_devices` row), through `Fcm\FcmClient` (HTTP v1, service account, no extra package; it deletes tokens FCM reports UNREGISTERED). `PushDeviceService`/`PushDeviceRepo` keep `push_devices` (`PUT|DELETE /v1/devices`). `GET /v1/messages` is how phones fetch what they missed and never returns a private message to anyone but its recipient; see `docs/MESSAGES_API.md`.
 
@@ -72,6 +73,7 @@ Client → ComputeRequest (validation) → RecommendationController
 - `POST /v1/auth/logout`, `/v1/auth/api-keys` (CRUD) — throttle 30/min
 - `POST /v1/account/consent|logout|email/resend`, `GET /v1/account/history[/{request_id}|/ids]`, `DELETE /v1/account/history[/{request_id}]`, `POST /v1/account/history/delete` (bulk soft delete), `DELETE /v1/account` — farmer token only (`auth.token` + `farmer`; history and deletion also `farmer.consented`); a staff token or API key gets 403
 - `POST /v1/recommendations/compute` — open to everyone (a valid farmer token, through `farmer.optional`, links the saved row to the account); limiter `compute`, 30/min per IP; `POST /v1/user-feedback` — limiter `write`, 30/min. **All request limits are in `config/rate-limits.php`** (seven keys: `auth` 10, `sensitive` 5, `read` 120, `write` 30, `compute` 30, `admin-write` 60, `mcp-verify` 600, each set by `API_RATE_<KEY>_PER_MINUTE` in `.env`), registered as named limiters in `AppServiceProvider` and used as `throttle:<key>`; routes sharing a key share one counter per IP; never write a number in a route file
+- `GET /v1/recommendations/{request_id}` — open (throttle `read`, `farmer.optional`): state and result of a request queued by the compute fallback
 - `GET /v1/recommendations`, `GET /v1/user-feedback`, `GET /v1/translations` — throttle 120/min
 - `POST /v1/mcp/verify-key` — ability `mcp:verify-keys` (the AKILIMO MCP server's own key), throttle 600/min; checks users' MCP keys (`ApiKeyService::verifyMcpKey`, see `docs/MCP_KEYS.md`)
 
@@ -229,6 +231,13 @@ GOOGLE_CLIENT_ID=              # non-secret OAuth client IDs (comma separated); 
 FARMER_CONSENT_VERSION=v1      # label stored with each consent (users.consent_version, 20 characters at most); bump it (v2, ...) whenever the approved privacy policy or terms change in a way farmers agree to, pages in docs/policies/
 # Verification and reset email go through MAIL_MAILER; in production they stay off while it is "log"
 DEFAULT_ADMIN_PASSWORD=        # Required for AdminUserSeeder
+
+# Compute fallback (config/compute-fallback.php; see docs/COMPUTE_FALLBACK.md). Needs the queue worker
+COMPUTE_FALLBACK_ENABLED=true            # false: an unreachable compute service answers 503 as before
+COMPUTE_FALLBACK_MAX_ATTEMPTS=5          # attempts of the retry job in all
+COMPUTE_FALLBACK_BACKOFF_SECONDS=30,60,120,300   # wait before each retry; the last repeats
+COMPUTE_FALLBACK_JOB_TIMEOUT=85          # keep below REDIS_QUEUE_RETRY_AFTER (90)
+COMPUTE_FALLBACK_NOTIFY=true             # push the farmer when the advice is ready or failed
 
 # Cache
 CACHE_STORE=redis              # Use redis; falls back to database

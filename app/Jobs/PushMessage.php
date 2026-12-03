@@ -59,6 +59,7 @@ class PushMessage extends AbstractJob
             'title' => $message->title,
             'body' => $message->body,
             'target' => $message->target,
+            'request_id' => $message->request_id,
         ];
 
         if ($this->deviceId !== null) {

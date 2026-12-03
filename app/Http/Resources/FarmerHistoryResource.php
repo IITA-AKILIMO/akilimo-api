@@ -34,6 +34,8 @@ class FarmerHistoryResource extends BaseJsonResource
             'sph' => $this->sph,
             'spp' => $this->spp,
             'request_duration_ms' => $this->request_duration_ms,
+            // null for advice computed at once; queued, completed or failed when the compute service was unreachable
+            'compute_status' => $this->compute_status?->value,
             'created_at' => $this->formatDate($this->created_at),
         ];
 

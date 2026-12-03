@@ -57,9 +57,27 @@ class RecommendationController extends Controller
      *
      * @throws \JsonException
      */
-    public function computeRecommendations(ComputeRequest $request): RecommendationResource
+    public function computeRecommendations(ComputeRequest $request): JsonResponse|RecommendationResource
     {
         $result = $this->recommendationService->compute(droidRequest: $request->toArray(), userId: $request->attributes->get('farmer_id'));
+
+        // The compute service was unreachable: the request is queued and retried; poll GET /v1/recommendations/{request_id}
+        if ($result['queued'] ?? false) {
+            return RecommendationResource::make($result)->response()->setStatusCode(Response::HTTP_ACCEPTED);
+        }
+
+        return RecommendationResource::make($result);
+    }
+
+    /**
+     * A recommendation that was queued because the compute service was unreachable: still queued (poll again after `retry_after`
+     * seconds), completed (the result, same shape as the compute answer) or failed. 404 for any other request, for an unknown id
+     * and for one that belongs to another farmer's account.
+     */
+    public function show(Request $request, string $requestId): RecommendationResource
+    {
+        $result = $this->recommendationService->queuedResult($requestId, $request->attributes->get('farmer_id'));
+        abort_if($result === null, Response::HTTP_NOT_FOUND, 'Recommendation not found.');
 
         return RecommendationResource::make($result);
     }

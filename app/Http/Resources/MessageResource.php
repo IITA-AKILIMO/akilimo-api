@@ -31,6 +31,8 @@ class MessageResource extends JsonResource
             'body' => $message->body,
             /** Screen the message opens in the app, or null for the type's default */
             'target' => $message->target,
+            /** The recommendation a message is about (its request_id), or null; the app fetches it with GET /v1/recommendations/{request_id} */
+            'request_id' => $message->request_id,
             'country' => $message->country,
             'language' => $message->language,
             'created_at' => $message->created_at?->toIso8601String(),
