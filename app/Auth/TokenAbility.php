@@ -44,6 +44,10 @@ final class TokenAbility
     /** The MCP server's own key, for checking users' MCP keys at POST /v1/mcp/verify-key. */
     const MCP_VERIFY_KEYS = 'mcp:verify-keys';
 
+    // ── CI / release automation ───────────────────────────────────────────────
+    /** The Android release workflow's key: reads and sets the app version gate (GET and PUT /v1/admin/app/version), nothing else. */
+    const APP_VERSIONS_WRITE = 'app-versions:write';
+
     // ── Role presets ──────────────────────────────────────────────────────────
 
     /** MCP keys users create for themselves: the MCP tools only. */
@@ -83,6 +87,7 @@ final class TokenAbility
         self::TRANSLATIONS_READ,
         self::MCP_USE,
         self::MCP_VERIFY_KEYS,
+        self::APP_VERSIONS_WRITE,
         self::API_KEYS_MANAGE,
     ];
 
@@ -98,6 +103,7 @@ final class TokenAbility
         self::TRANSLATIONS_READ => 'Read translations',
         self::MCP_USE => 'Use the AKILIMO MCP tools',
         self::MCP_VERIFY_KEYS => 'Verify MCP keys (MCP server only)',
+        self::APP_VERSIONS_WRITE => 'Read and set the app version gate (release workflow only)',
         self::API_KEYS_MANAGE => 'Manage own API keys',
         self::WILDCARD => 'Wildcard: every ability, including the admin API',
     ];
@@ -138,6 +144,9 @@ final class TokenAbility
         'MCP' => [
             self::MCP_USE,
             self::MCP_VERIFY_KEYS,
+        ],
+        'Releases' => [
+            self::APP_VERSIONS_WRITE,
         ],
         'Keys' => [
             self::API_KEYS_MANAGE,

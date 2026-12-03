@@ -6,7 +6,9 @@
  * For licence information, see the LICENCE file.
  */
 
+use App\Auth\TokenAbility;
 use App\Models\AppVersion;
+use App\Models\User;
 
 function storeVersion(array $attributes = []): AppVersion
 {
@@ -100,4 +102,57 @@ it('refuses to change the version gate without a token and rejects bad values', 
     $this->actingAsApiUser()
         ->putJson('/api/v1/admin/app/version', ['latest' => 0, 'store_url' => 'nope'])
         ->assertStatus(422);
+});
+
+// ── The release workflow's key: app-versions:write only ───────────────────────
+
+function versionsKey(?array $abilities): array
+{
+    $owner = User::create([
+        'name' => 'CI',
+        'username' => 'ci_' . str()->random(6),
+        'email' => 'ci_' . str()->random(6) . '@example.com',
+        'password' => bcrypt('secret123'),
+    ]);
+    $raw = 'ak_' . bin2hex(random_bytes(16));
+    $owner->apiKeys()->create([
+        'name' => 'release workflow',
+        'key_prefix' => substr($raw, 0, 12),
+        'key_hash' => hash('sha256', $raw),
+        'abilities' => $abilities,
+        'is_active' => true,
+    ]);
+
+    return ['X-Api-Key' => $raw];
+}
+
+it('lets a key with only app-versions:write read and set the version gate', function () {
+    $headers = versionsKey([TokenAbility::APP_VERSIONS_WRITE]);
+
+    $this->putJson('/api/v1/admin/app/version', ['latest' => 77], $headers)->assertOk()->assertJsonPath('data.android.latest', 77);
+
+    $this->getJson('/api/v1/admin/app/version', $headers)
+        ->assertOk()
+        ->assertHeader('Cache-Control', 'no-store, private')
+        ->assertJsonPath('data.android.latest', 77);
+});
+
+it('refuses the version gate to a key without the ability, and to a missing or wrong key', function () {
+    $other = versionsKey([TokenAbility::RECOMMENDATIONS_COMPUTE]);
+
+    $this->getJson('/api/v1/admin/app/version', $other)->assertForbidden();
+    $this->putJson('/api/v1/admin/app/version', ['latest' => 5], $other)->assertForbidden();
+
+    $this->getJson('/api/v1/admin/app/version')->assertUnauthorized();
+    $this->getJson('/api/v1/admin/app/version', ['X-Api-Key' => 'ak_wrong'])->assertUnauthorized();
+});
+
+it('does not let the release key reach other admin routes', function () {
+    $headers = versionsKey([TokenAbility::APP_VERSIONS_WRITE]);
+
+    $this->getJson('/api/v1/admin/messages', $headers)->assertForbidden();
+});
+
+it('still lets a wildcard key read the version gate', function () {
+    $this->getJson('/api/v1/admin/app/version', versionsKey(null))->assertOk();
 });

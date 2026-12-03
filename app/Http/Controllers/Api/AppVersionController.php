@@ -42,10 +42,25 @@ class AppVersionController extends Controller
     }
 
     /**
+     * Read the app version gate (admin)
+     *
+     * The stored values for every platform, with no caching. The release workflow calls it before it changes anything on
+     * Google Play, so a key that is missing, wrong or without the `app-versions:write` ability stops the run early.
+     */
+    public function show(): JsonResponse
+    {
+        return response()->json(
+            data: ['data' => $this->versions->all()],
+            headers: ['Cache-Control' => 'no-store'],
+        );
+    }
+
+    /**
      * Set the app version gate (admin)
      *
      * Stores `min_supported`, `latest`, `message` or `store_url` for a platform (android by default); fields left out keep
-     * their value. The Android publish workflow sends only `latest` after an upload; raise `min_supported` to force an update.
+     * their value. The Android promote workflow sends only `latest` after a promotion; raise `min_supported` to force an update.
+     * Needs the `app-versions:write` ability (or the wildcard).
      * A `latest` below the minimum is raised to it.
      *
      * @throws \Throwable

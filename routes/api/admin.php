@@ -33,6 +33,11 @@ Route::middleware(['throttle:admin-write', 'auth.token:' . TokenAbility::WILDCAR
     Route::apiResource('price-catalogue', PriceCatalogueController::class)->only(['store', 'update', 'destroy']);
     Route::get('messages', [MessageController::class, 'adminIndex']);
     Route::post('messages', [MessageController::class, 'store']);
+});
+
+// ── Admin — app version gate (the release workflow's key needs only app-versions:write; the wildcard also passes) ──
+Route::middleware(['throttle:admin-write', 'auth.token:app-versions:write'])->prefix('v1/admin')->group(function () {
+    Route::get('app/version', [AppVersionController::class, 'show']);
     Route::put('app/version', [AppVersionController::class, 'update']);
 });
 
