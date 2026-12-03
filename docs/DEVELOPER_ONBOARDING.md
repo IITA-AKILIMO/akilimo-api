@@ -205,7 +205,7 @@ PersonalAccessToken::create([
     'tokenable_id'   => $user->id,
     'name'           => 'test',
     'token'          => hash('sha256', $raw = bin2hex(random_bytes(32))),
-    'abilities'      => ['read'],
+    'abilities'      => ['recommendations:read'],
 ]);
 $this->withToken($raw);
 ```
