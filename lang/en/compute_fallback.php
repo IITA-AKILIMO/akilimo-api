@@ -7,6 +7,10 @@
  */
 
 return [
+    'queued' => [
+        'title' => 'We could not reach the advice service',
+        'body' => 'Your request has been queued. We will notify you when your advice is ready.',
+    ],
     'ready' => [
         'title' => 'Your advice is ready',
         'body' => 'Open AKILIMO to see the advice you asked for.',

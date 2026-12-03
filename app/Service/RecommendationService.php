@@ -143,6 +143,9 @@ class RecommendationService
      */
     private function performComputation(array $droidRequest, ?int $userId = null): array
     {
+        $queueable = ComputeFallbackService::enabled();
+        $lang = (string)Arr::get($droidRequest, 'compute_request.recommendations.lang', 'en');
+
         $userInfoArray = Arr::get($droidRequest, 'user_info', []);
         $computeRequestArray = Arr::get($droidRequest, 'compute_request', []);
         $fertilizerList = Arr::get($droidRequest, 'fertilizer_list', []);
@@ -192,14 +195,14 @@ class RecommendationService
 
             return $this->recordResult($requestUuid, $requestLog->id, $computeResp, $startedAt, $droidRequest);
         } catch (RecommendationException $ex) {
-            if (ComputeFallbackService::enabled() && ComputeFallbackService::isUnreachable($ex)) {
-                throw new ComputeUnavailableException($requestUuid, $requestLog->id, $ex->getMessage(), $ex);
+            if ($queueable && ComputeFallbackService::isUnreachable($ex)) {
+                throw new ComputeUnavailableException($requestUuid, $requestLog->id, $ex->getMessage(), $lang, $ex);
             }
             $this->updateRequestLogResponse($requestLog->id, $ex->body, $startedAt);
             throw $ex;
         } catch (ConnectionException $ex) {
-            if (ComputeFallbackService::enabled()) {
-                throw new ComputeUnavailableException($requestUuid, $requestLog->id, $ex->getMessage(), $ex);
+            if ($queueable) {
+                throw new ComputeUnavailableException($requestUuid, $requestLog->id, $ex->getMessage(), $lang, $ex);
             }
 
             // Network/timeout/DNS failures
@@ -213,8 +216,8 @@ class RecommendationService
 
             throw RecommendationException::serviceUnavailable('Recommendation service is unreachable');
         } catch (RequestException $ex) {
-            if (ComputeFallbackService::enabled() && ComputeFallbackService::isUnreachable($ex)) {
-                throw new ComputeUnavailableException($requestUuid, $requestLog->id, $ex->getMessage(), $ex);
+            if ($queueable && ComputeFallbackService::isUnreachable($ex)) {
+                throw new ComputeUnavailableException($requestUuid, $requestLog->id, $ex->getMessage(), $lang, $ex);
             }
             // HTTP errors (4xx, 5xx responses)
             $statusCode = $ex->response->status();

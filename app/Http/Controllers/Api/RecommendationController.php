@@ -61,9 +61,19 @@ class RecommendationController extends Controller
     {
         $result = $this->recommendationService->compute(droidRequest: $request->toArray(), userId: $request->attributes->get('farmer_id'));
 
-        // The compute service was unreachable: the request is queued and retried; poll GET /v1/recommendations/{request_id}
+        // The compute service was unreachable: an error (503), but the request is saved and retried; the body says so and carries
+        // the request_id to poll GET /v1/recommendations/{request_id} (a push also arrives). Same error shape as every other failure.
         if ($result['queued'] ?? false) {
-            return RecommendationResource::make($result)->response()->setStatusCode(Response::HTTP_ACCEPTED);
+            $retryAfter = (int)(config('compute-fallback.backoff_seconds')[0] ?? 30);
+
+            return response()->json([
+                // `message` is plain language for the farmer, shown as it is in the app: no technical detail
+                'message' => $result['message'],
+                'status' => Response::HTTP_SERVICE_UNAVAILABLE,
+                'queued' => true,
+                'request_id' => $result['request_id'],
+                'retry_after' => $retryAfter,
+            ], Response::HTTP_SERVICE_UNAVAILABLE)->header('Retry-After', (string)$retryAfter);
         }
 
         return RecommendationResource::make($result);

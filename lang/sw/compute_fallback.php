@@ -7,6 +7,10 @@
  */
 
 return [
+    'queued' => [
+        'title' => 'Huduma ya ushauri haipatikani',
+        'body' => 'Ombi lako limewekwa kwenye foleni. Tutakujulisha ushauri wako ukiwa tayari.',
+    ],
     'ready' => [
         'title' => 'Ushauri wako uko tayari',
         'body' => 'Fungua AKILIMO kuona ushauri uliouomba.',
