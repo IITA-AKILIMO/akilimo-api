@@ -133,8 +133,7 @@ Two mechanisms are accepted on every protected route, tried in order by `Authent
 | `MCP_VERIFY_KEYS` | `mcp:verify-keys` | The MCP server's own key, for `POST /v1/mcp/verify-key` |
 | `REPORTS_READ` | `reports:read` | New links for a stored PDF report, `GET /v1/recommendations/reports/{id}` (the MCP server's own key) |
 | `API_KEYS_MANAGE` | `api-keys:manage` | Manage own API keys |
-| `READ` / `WRITE` | `read` / `write` | Broad legacy abilities that imply the granular read / write ones (`BROAD_GRANTS`) |
-| `ADMIN`, `WILDCARD` | `admin`, `*` | All abilities |
+| `WILDCARD` | `*` | Every ability, including the admin API (`/v1/admin/*` requires it). Stored as `null` on API keys. Chosen explicitly: an empty selection is refused. The old broad `read`, `write` and `admin` abilities are gone (a migration rewrote existing keys) |
 
 Presets: `PLAYGROUND_ABILITIES`, `PARTNER_ABILITIES`, `MCP_ABILITIES` (`mcp:use` only).
 

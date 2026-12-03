@@ -29,6 +29,9 @@ interface FormData {
     expires_at: string
 }
 
+// The one ability that grants everything (stored as no abilities); the admin routes require it
+const WILDCARD = '*'
+
 const PRESET_STYLE: Record<string, string> = {
     user:       'btn-outline-secondary',
     partner:    'btn-outline-primary',
@@ -48,6 +51,12 @@ export default function ApiKeysCreate({ users, abilityGroups, abilityLabels, rol
         setData('abilities', current.includes(ability)
             ? current.filter((a) => a !== ability)
             : [...current, ability])
+    }
+
+    const wildcard = data.abilities.includes(WILDCARD)
+
+    function toggleWildcard() {
+        setData('abilities', wildcard ? [] : [WILDCARD])
     }
 
     function applyPreset(preset: string) {
@@ -98,7 +107,7 @@ export default function ApiKeysCreate({ users, abilityGroups, abilityLabels, rol
                         />
                     </FormField>
 
-                    <FormField label="Abilities" error={errors.abilities}>
+                    <FormField label="Abilities" error={errors.abilities ?? (errors as Record<string, string>)['abilities.0']}>
                         {/* Role preset quick-fill buttons */}
                         <div className="d-flex flex-wrap gap-2 mb-3">
                             <span className="text-muted small align-self-center me-1">Quick-fill:</span>
@@ -117,9 +126,25 @@ export default function ApiKeysCreate({ users, abilityGroups, abilityLabels, rol
                                 className="btn btn-sm btn-outline-secondary"
                                 onClick={() => setData('abilities', [])}
                             >
-                                {canWildcard ? 'Clear (wildcard)' : 'Clear'}
+                                Clear
                             </button>
                         </div>
+
+                        {canWildcard && (
+                            <div className="form-check form-switch mb-3">
+                                <input
+                                    type="checkbox"
+                                    className="form-check-input"
+                                    id="ability-wildcard"
+                                    checked={wildcard}
+                                    onChange={toggleWildcard}
+                                />
+                                <label className="form-check-label" htmlFor="ability-wildcard">
+                                    <code className="me-2 text-danger" style={{ fontSize: '0.8em' }}>*</code>
+                                    <span className="text-muted small">Wildcard: every ability, including the admin API</span>
+                                </label>
+                            </div>
+                        )}
 
                         {/* Grouped ability checkboxes */}
                         <div className="d-flex flex-column gap-3">
@@ -135,7 +160,8 @@ export default function ApiKeysCreate({ users, abilityGroups, abilityLabels, rol
                                                     type="checkbox"
                                                     className="form-check-input"
                                                     id={`ability-${ability}`}
-                                                    checked={data.abilities.includes(ability)}
+                                                    checked={!wildcard && data.abilities.includes(ability)}
+                                                    disabled={wildcard}
                                                     onChange={() => toggleAbility(ability)}
                                                 />
                                                 <label className="form-check-label" htmlFor={`ability-${ability}`}>
@@ -150,7 +176,7 @@ export default function ApiKeysCreate({ users, abilityGroups, abilityLabels, rol
                         </div>
 
                         <div className="form-text mt-2">
-                            {canWildcard ? <>Leave empty for wildcard access (<code>*</code>).</> : <>Choose at least one ability.</>}
+                            Choose at least one ability{canWildcard && <>, or the wildcard (<code>*</code>)</>}.
                             {data.abilities.length > 0 && (
                                 <> Selected: <strong>{data.abilities.join(', ')}</strong></>
                             )}

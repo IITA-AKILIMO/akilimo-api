@@ -22,8 +22,8 @@ use Inertia\Response;
 
 /**
  * Admins manage every key with any abilities. Partners reach the same screens but only see and
- * manage their own keys, and only with the partner and MCP abilities: never a wildcard (empty)
- * key, `admin`, or a key for another user.
+ * manage their own keys, and only with the partner and MCP abilities: never the wildcard (`*`)
+ * or a key for another user.
  */
 class ApiKeyController extends BaseController
 {
@@ -114,7 +114,7 @@ class ApiKeyController extends BaseController
             'name' => $validated['name'],
             'key_prefix' => $prefix,
             'key_hash' => $hash,
-            'abilities' => ($validated['abilities'] ?? null) ?: null, // empty = wildcard (admins only)
+            'abilities' => $this->storedAbilities($validated['abilities']),
             'expires_at' => $validated['expires_at'] ?? null,
             'is_active' => true,
         ]);
@@ -151,7 +151,7 @@ class ApiKeyController extends BaseController
                 'name' => $apiKey->name,
                 'key_prefix' => $apiKey->key_prefix,
                 'is_active' => $apiKey->is_active,
-                'abilities' => $apiKey->abilities,
+                'abilities' => $apiKey->abilities ?? [TokenAbility::WILDCARD], // null is stored for the wildcard
                 'expires_at' => $apiKey->expires_at?->toDateString(),
                 'created_at' => $apiKey->created_at?->toIso8601String(),
                 'user_id' => $apiKey->user_id,
@@ -178,7 +178,7 @@ class ApiKeyController extends BaseController
         $apiKey->update([
             'user_id' => $validated['user_id'],
             'name' => $validated['name'],
-            'abilities' => ($validated['abilities'] ?? null) ?: null, // empty = wildcard (admins only)
+            'abilities' => $this->storedAbilities($validated['abilities']),
             'expires_at' => $validated['expires_at'] ?? null,
             'is_active' => $validated['is_active'] ?? true,
         ]);
@@ -228,13 +228,20 @@ class ApiKeyController extends BaseController
     private function grantableAbilities(Request $request): array
     {
         return $this->isAdmin($request)
-            ? TokenAbility::ALL
+            ? [...TokenAbility::ALL, TokenAbility::WILDCARD]
             : array_values(array_unique([...TokenAbility::PARTNER_ABILITIES, ...TokenAbility::MCP_ABILITIES]));
     }
 
+    /** The wildcard is stored as null, whatever else was ticked with it. */
+    private function storedAbilities(array $abilities): ?array
+    {
+        return in_array(TokenAbility::WILDCARD, $abilities, true) ? null : array_values($abilities);
+    }
+
     /**
-     * Validation shared by store and update. Partners must pick at least one ability (an empty
-     * list means wildcard) and can only name themselves as the owner.
+     * Validation shared by store and update. Everyone must pick at least one ability: the wildcard
+     * (`*`, admins only) is an explicit choice, never what an empty list means. Partners can only
+     * name themselves as the owner.
      */
     private function rules(Request $request, array $extra): array
     {
@@ -245,7 +252,7 @@ class ApiKeyController extends BaseController
                 ? ['required', 'integer', Rule::exists('users', 'id')]
                 : ['required', 'integer', Rule::in([$request->user()->id])],
             'name' => ['required', 'string', 'max:100'],
-            'abilities' => $admin ? ['nullable', 'array'] : ['required', 'array', 'min:1'],
+            'abilities' => ['required', 'array', 'min:1'],
             'abilities.*' => ['string', Rule::in($this->grantableAbilities($request))],
             ...$extra,
         ];

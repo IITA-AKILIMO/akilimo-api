@@ -47,12 +47,12 @@ it('stores scoped abilities on the key', function () {
     $this->actingAsApiUser()
         ->postJson('/api/v1/auth/api-keys', [
             'name' => 'Read only',
-            'abilities' => [TokenAbility::READ],
+            'abilities' => [TokenAbility::RECOMMENDATIONS_READ],
         ])->assertCreated()
-        ->assertJsonPath('data.abilities', [TokenAbility::READ]);
+        ->assertJsonPath('data.abilities', [TokenAbility::RECOMMENDATIONS_READ]);
 
     $key = ApiKey::latest()->first();
-    expect($key->abilities)->toBe([TokenAbility::READ]);
+    expect($key->abilities)->toBe([TokenAbility::RECOMMENDATIONS_READ]);
 });
 
 it('returns 422 for an unrecognised ability', function () {
@@ -160,7 +160,7 @@ it('shows the raw key once after an admin creates it, without storing it', funct
     $owner = apiKeyUser();
 
     $response = $this->withoutVite()->actingAs($admin)
-        ->post('/admin/api-keys', ['user_id' => $owner->id, 'name' => 'admin made', 'abilities' => []])
+        ->post('/admin/api-keys', ['user_id' => $owner->id, 'name' => 'admin made', 'abilities' => [TokenAbility::WILDCARD]])
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('ApiKeys/Created')
@@ -188,7 +188,7 @@ it('asks the client to encrypt history only over https', function (bool $secure)
 
     $page = $this->actingAs($admin)
         ->withHeaders(['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest'])
-        ->post(($secure ? 'https' : 'http') . '://localhost/admin/api-keys', ['user_id' => $admin->id, 'name' => 'enc', 'abilities' => []])
+        ->post(($secure ? 'https' : 'http') . '://localhost/admin/api-keys', ['user_id' => $admin->id, 'name' => 'enc', 'abilities' => [TokenAbility::WILDCARD]])
         ->assertOk()
         ->json();
 

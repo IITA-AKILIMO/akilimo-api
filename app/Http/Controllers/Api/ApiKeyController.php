@@ -43,7 +43,7 @@ class ApiKeyController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
-        $validAbilities = implode(',', TokenAbility::ALL);
+        $validAbilities = implode(',', [...TokenAbility::ALL, TokenAbility::WILDCARD]);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
@@ -70,7 +70,8 @@ class ApiKeyController extends Controller
             'name' => $validated['name'],
             'key_prefix' => $prefix,
             'key_hash' => $hash,
-            'abilities' => $validated['abilities'] ?? null, // null = wildcard
+            // null = wildcard (no abilities sent, or `*` among them)
+            'abilities' => in_array(TokenAbility::WILDCARD, $requested, true) ? null : $requested,
             'expires_at' => $validated['expires_at'] ?? null,
         ]);
 

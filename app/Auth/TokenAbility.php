@@ -10,18 +10,15 @@ namespace App\Auth;
 
 final class TokenAbility
 {
-    // ── Broad abilities (backward-compatible) ─────────────────────────────────
+    /**
+     * Everything, including the admin API. Stored as `null` on API keys and `['*']` on tokens;
+     * it is the only way to grant all abilities, and what the admin routes require.
+     */
     const WILDCARD = '*';
 
-    const READ = 'read';
-
-    const WRITE = 'write';
-
+    // ── Granular abilities ────────────────────────────────────────────────────
     const API_KEYS_MANAGE = 'api-keys:manage';
 
-    const ADMIN = 'admin';
-
-    // ── Granular abilities ────────────────────────────────────────────────────
     const RECOMMENDATIONS_COMPUTE = 'recommendations:compute';
 
     const RECOMMENDATIONS_READ = 'recommendations:read';
@@ -87,28 +84,6 @@ final class TokenAbility
         self::MCP_USE,
         self::MCP_VERIFY_KEYS,
         self::API_KEYS_MANAGE,
-        self::READ,
-        self::WRITE,
-        self::ADMIN,
-    ];
-
-    /**
-     * Broad abilities that imply specific granular ones.
-     * Used by ApiKey::can() for backward-compatible hierarchy checks.
-     */
-    const BROAD_GRANTS = [
-        self::WRITE => [
-            self::RECOMMENDATIONS_COMPUTE,
-            self::PRICES_WRITE,
-            self::FEEDBACK_WRITE,
-            self::WRITE,
-        ],
-        self::READ => [
-            self::RECOMMENDATIONS_READ,
-            self::FEEDBACK_READ,
-            self::TRANSLATIONS_READ,
-            self::READ,
-        ],
     ];
 
     /** Human-readable labels for the admin UI. */
@@ -124,9 +99,7 @@ final class TokenAbility
         self::MCP_USE => 'Use the AKILIMO MCP tools',
         self::MCP_VERIFY_KEYS => 'Verify MCP keys (MCP server only)',
         self::API_KEYS_MANAGE => 'Manage own API keys',
-        self::READ => 'Broad read (legacy)',
-        self::WRITE => 'Broad write (legacy)',
-        self::ADMIN => 'Admin operations',
+        self::WILDCARD => 'Wildcard: every ability, including the admin API',
     ];
 
     /**
@@ -136,15 +109,7 @@ final class TokenAbility
     public static function check(array $granted, string $requested): bool
     {
         foreach ($granted as $ability) {
-            if ($ability === self::WILDCARD || $ability === self::ADMIN) {
-                return true;
-            }
-
-            if ($ability === $requested) {
-                return true;
-            }
-
-            if (in_array($requested, self::BROAD_GRANTS[$ability] ?? [], true)) {
+            if ($ability === self::WILDCARD || $ability === $requested) {
                 return true;
             }
         }
@@ -176,11 +141,6 @@ final class TokenAbility
         ],
         'Keys' => [
             self::API_KEYS_MANAGE,
-        ],
-        'Legacy / Broad' => [
-            self::READ,
-            self::WRITE,
-            self::ADMIN,
         ],
     ];
 }
