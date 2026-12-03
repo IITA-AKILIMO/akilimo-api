@@ -20,8 +20,10 @@ class RecommendationResource extends JsonResource
         return [
             'request_id' => $this->resource['request_id'] ?? null,
             'status' => $this->resource['status'] ?? 'success',
-            'version' => $this->resource['version'] ?? null,
-            'data' => $this->resource['data'] ?? [],
+            // Never null: the mobile app reads `version` as a non-null string (a queued or failed fallback answer has no engine version)
+            'version' => $this->resource['version'] ?? (string)config('scramble.info.version', '1.0.0'),
+            // An empty result is a JSON object, not a list, like the filled one
+            'data' => $this->resource['data'] ?: (object)[],
             // Signed, expiring download link of the PDF report ({url, expires_at, files}), or null
             'report' => $this->resource['report'] ?? null,
             // Only for a request that went through the fallback (compute service unreachable): queued, completed or failed

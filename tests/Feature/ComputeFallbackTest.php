@@ -104,15 +104,18 @@ beforeEach(function () {
 
 // ── Queueing ─────────────────────────────────────────────────────────────────
 
-it('queues the request and answers 202 when the compute service answers 5xx', function () {
+it('queues the request and answers 503 saying so when the compute service answers 5xx', function () {
     fakeComputeService('down');
 
     $response = $this->postJson('/api/v1/recommendations/compute', fallbackPayload('00000000-0000-4000-8000-000000000001'))
-        ->assertStatus(202)
-        ->assertJsonPath('status', 'queued')
-        ->assertJsonPath('compute_status', 'queued')
-        ->assertJsonPath('data', [])
-        ->assertJsonPath('retry_after', 30);
+        ->assertStatus(503)
+        ->assertJsonPath('queued', true)
+        ->assertJsonMissingPath('error')
+        ->assertJsonPath('retry_after', 30)
+        ->assertHeader('Retry-After', '30');
+
+    expect($response->json('message'))->toBe('Your request has been queued. We will notify you when your advice is ready.')
+        ->not->toContain('503')->not->toContain('unreachable');
 
     $requestId = $response->json('request_id');
     $row = ApiRequest::where('request_id', $requestId)->sole();
@@ -127,7 +130,7 @@ it('queues the request and answers 202 when the compute service answers 5xx', fu
 it('queues the request when the compute service cannot be reached at all', function () {
     fakeComputeService('refused');
 
-    $this->postJson('/api/v1/recommendations/compute', fallbackPayload('00000000-0000-4000-8000-000000000002'))->assertStatus(202)->assertJsonPath('compute_status', 'queued');
+    $this->postJson('/api/v1/recommendations/compute', fallbackPayload('00000000-0000-4000-8000-000000000002'))->assertStatus(503)->assertJsonPath('queued', true);
 
     Queue::assertPushed(ProcessQueuedCompute::class, 1);
 });
@@ -167,7 +170,7 @@ it('retries five times with backoff by default', function () {
 it('retries, then stores the result like a normal compute and pushes to the phone', function () {
     $service = fakeComputeService('down');
     $phone = fallbackPhone('00000000-0000-4000-8000-000000000005');
-    $requestId = $this->postJson('/api/v1/recommendations/compute', fallbackPayload('00000000-0000-4000-8000-000000000005'))->assertStatus(202)->json('request_id');
+    $requestId = $this->postJson('/api/v1/recommendations/compute', fallbackPayload('00000000-0000-4000-8000-000000000005'))->assertStatus(503)->json('request_id');
 
     // Two attempts find the service still down: the request stays queued, the attempts and the reason are kept
     expect(runFallbackAttempt($requestId))->not->toBeNull();
@@ -209,11 +212,11 @@ it('retries, then stores the result like a normal compute and pushes to the phon
 it('feeds the result cache so the same inputs are answered without calling the service', function () {
     $service = fakeComputeService('down');
     $payload = fallbackPayload('00000000-0000-4000-8000-000000000006');
-    $requestId = $this->postJson('/api/v1/recommendations/compute', $payload)->assertStatus(202)->json('request_id');
+    $requestId = $this->postJson('/api/v1/recommendations/compute', $payload)->assertStatus(503)->json('request_id');
 
     $service['mode'] = 'up';
     runFallbackAttempt($requestId);
-    $service['mode'] = 'refused'; // a call to the service would now queue again and answer 202
+    $service['mode'] = 'refused'; // a call to the service would now queue again and answer 503
 
     $this->postJson('/api/v1/recommendations/compute', $payload)->assertOk()->assertJsonPath('status', 'success');
 });
@@ -221,7 +224,7 @@ it('feeds the result cache so the same inputs are answered without calling the s
 it('tells the farmer when all five attempts failed', function () {
     fakeComputeService('down');
     $phone = fallbackPhone('00000000-0000-4000-8000-000000000007');
-    $requestId = $this->postJson('/api/v1/recommendations/compute', fallbackPayload('00000000-0000-4000-8000-000000000007'))->assertStatus(202)->json('request_id');
+    $requestId = $this->postJson('/api/v1/recommendations/compute', fallbackPayload('00000000-0000-4000-8000-000000000007'))->assertStatus(503)->json('request_id');
 
     $last = null;
     foreach (range(1, 5) as $attempt) {
@@ -258,7 +261,7 @@ it('tells the farmer when all five attempts failed', function () {
 it('settles a request the service rejects during a retry at once, without more attempts', function () {
     $service = fakeComputeService('down');
     fallbackPhone('00000000-0000-4000-8000-000000000008');
-    $requestId = $this->postJson('/api/v1/recommendations/compute', fallbackPayload('00000000-0000-4000-8000-000000000008'))->assertStatus(202)->json('request_id');
+    $requestId = $this->postJson('/api/v1/recommendations/compute', fallbackPayload('00000000-0000-4000-8000-000000000008'))->assertStatus(503)->json('request_id');
 
     $service['mode'] = 'reject';
     expect(runFallbackAttempt($requestId))->toBeNull();
@@ -272,7 +275,7 @@ it('writes the push in the language of the request', function () {
     fallbackPhone('00000000-0000-4000-8000-000000000009');
     $payload = fallbackPayload('00000000-0000-4000-8000-000000000009');
     $payload['compute_request']['recommendations']['lang'] = 'sw';
-    $requestId = $this->postJson('/api/v1/recommendations/compute', $payload)->assertStatus(202)->json('request_id');
+    $requestId = $this->postJson('/api/v1/recommendations/compute', $payload)->assertStatus(503)->json('request_id');
 
     $service['mode'] = 'up';
     runFallbackAttempt($requestId);
@@ -282,7 +285,7 @@ it('writes the push in the language of the request', function () {
 
 it('stores the message for the sync even when the phone has no push registered', function () {
     $service = fakeComputeService('down');
-    $requestId = $this->postJson('/api/v1/recommendations/compute', fallbackPayload('00000000-0000-4000-8000-000000000010'))->assertStatus(202)->json('request_id');
+    $requestId = $this->postJson('/api/v1/recommendations/compute', fallbackPayload('00000000-0000-4000-8000-000000000010'))->assertStatus(503)->json('request_id');
 
     $service['mode'] = 'up';
     runFallbackAttempt($requestId);
@@ -301,7 +304,7 @@ it('notifies the farmer account and shows the result only to that account', func
 
     $requestId = $this->flushHeaders()->withToken($token)
         ->postJson('/api/v1/recommendations/compute', fallbackPayload('00000000-0000-4000-8000-000000000011'))
-        ->assertStatus(202)->json('request_id');
+        ->assertStatus(503)->json('request_id');
     expect(ApiRequest::where('request_id', $requestId)->value('user_id'))->toBe($farmer->id);
 
     $service['mode'] = 'up';
@@ -324,7 +327,7 @@ it('notifies the farmer account and shows the result only to that account', func
 
 it('answers a queued request with its state and 404 for requests that never needed the fallback', function () {
     $service = fakeComputeService('down');
-    $requestId = $this->postJson('/api/v1/recommendations/compute', fallbackPayload('00000000-0000-4000-8000-000000000012'))->assertStatus(202)->json('request_id');
+    $requestId = $this->postJson('/api/v1/recommendations/compute', fallbackPayload('00000000-0000-4000-8000-000000000012'))->assertStatus(503)->json('request_id');
 
     $this->getJson("/api/v1/recommendations/{$requestId}")
         ->assertOk()->assertJsonPath('status', 'queued')->assertJsonPath('compute_status', 'queued')->assertJsonPath('retry_after', 30);

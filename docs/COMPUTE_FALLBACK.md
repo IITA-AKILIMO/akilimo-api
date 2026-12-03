@@ -11,11 +11,11 @@ A connection error, a timeout, or a **5xx** answer from the compute service. A *
 ## Flow
 
 1. The request is logged in `api_requests` as always. The compute call fails as unreachable.
-2. The row gets `compute_status = queued` and a `ProcessQueuedCompute` job is queued. The client gets **`202 Accepted`**:
+2. The row gets `compute_status = queued` and a `ProcessQueuedCompute` job is queued. The client still gets an **error, `503`** (so a client that only knows success and error needs no change), but the body says the request is queued. `message` is plain language for the farmer, in the request's language (`lang/*/compute_fallback.php`), meant to be shown as it is: no technical detail. Header `Retry-After` carries the seconds:
 
 ```json
-{ "request_id": "0b8e2c4e-7d0e-4f4e-9c55-6d2f5f1d3a10", "status": "queued", "version": null, "data": [],
-  "report": null, "compute_status": "queued", "retry_after": 30 }
+{ "message": "Your request has been queued. We will notify you when your advice is ready.", "status": 503,
+  "queued": true, "request_id": "0b8e2c4e-7d0e-4f4e-9c55-6d2f5f1d3a10", "retry_after": 30 }
 ```
 
 3. The job calls the compute service again with the payload that was logged (`plumber_request`), up to **5 attempts** with backoff (30, 60, 120, 300 seconds). It reuses `RecommendationService`, so the result is stored exactly as a normal compute does: `plumber_response`, duration, PDF report store, report email and the result cache (the same inputs asked again are answered from the cache).
@@ -24,7 +24,7 @@ A connection error, a timeout, or a **5xx** answer from the compute service. A *
 
 ## Fetching the result
 
-`GET /v1/recommendations/{request_id}` (throttle `read`; a farmer Bearer token is optional):
+`GET /v1/recommendations/{request_id}` (a client that wants the result without waiting for the push; throttle `read`; a farmer Bearer token is optional):
 
 | `compute_status` | Meaning | Body |
 |---|---|---|
@@ -38,7 +38,7 @@ A connection error, a timeout, or a **5xx** answer from the compute service. A *
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `COMPUTE_FALLBACK_ENABLED` | `true` | Off: an unreachable service answers `503` as before |
+| `COMPUTE_FALLBACK_ENABLED` | `true` | Off: an unreachable service answers a plain `503` and nothing is queued |
 | `COMPUTE_FALLBACK_MAX_ATTEMPTS` | `5` | Attempts of the job in all |
 | `COMPUTE_FALLBACK_BACKOFF_SECONDS` | `30,60,120,300` | Wait before each retry; the last value repeats |
 | `COMPUTE_FALLBACK_JOB_TIMEOUT` | `85` | Seconds one attempt may run; keep below `REDIS_QUEUE_RETRY_AFTER` (90) |

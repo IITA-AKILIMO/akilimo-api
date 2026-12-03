@@ -40,6 +40,14 @@ class ComputeFallbackService
         return (bool)config('compute-fallback.enabled');
     }
 
+    /** The push and answer language: the request's when we have its texts, else English. */
+    private static function language(string $lang): string
+    {
+        $lang = strtolower($lang);
+
+        return in_array($lang, (array)config('compute-fallback.languages'), true) ? $lang : 'en';
+    }
+
     /**
      * Whether a failure means the service cannot be reached (worth queueing and retrying): a connection error, a timeout or a
      * 5xx answer. A 4xx answer is the client's problem and is never queued.
@@ -58,7 +66,7 @@ class ComputeFallbackService
      * Keeps a logged request as queued and queues the job that retries it. If the queue itself is down the request is settled
      * as failed and the client gets the usual 503.
      *
-     * @return array<string, mixed> the 202 answer: request_id, status and where to poll
+     * @return array<string, mixed> what the client is told: request_id, that it is queued, and when to ask again
      *
      * @throws RecommendationException when the job could not be queued
      */
@@ -86,6 +94,7 @@ class ComputeFallbackService
         return [
             'request_id' => $unavailable->requestId,
             'status' => 'queued',
+            'message' => __('compute_fallback.queued.body', [], self::language($unavailable->lang)),
             'compute_status' => ComputeStatus::Queued->value,
             'queued' => true,
             'data' => [],
@@ -154,8 +163,7 @@ class ComputeFallbackService
             return;
         }
 
-        $lang = strtolower((string)Arr::get($row->droid_request ?? [], 'compute_request.recommendations.lang', 'en'));
-        $lang = in_array($lang, (array)config('compute-fallback.languages'), true) ? $lang : 'en';
+        $lang = self::language((string)Arr::get($row->droid_request ?? [], 'compute_request.recommendations.lang', 'en'));
         $key = $ready ? 'ready' : 'failed';
 
         try {
