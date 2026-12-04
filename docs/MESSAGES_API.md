@@ -57,6 +57,8 @@ Query: `country` (two letters), `language` (2 or 3 letters), `since` (ISO 8601),
 } ] }
 ```
 
+A message about a recommendation also has `request_id` (also in the FCM data message): the advice that was queued while the compute service was down is ready or failed; the app fetches it with `GET /api/v1/recommendations/{request_id}` (see `COMPUTE_FALLBACK.md`). It is `null` for every other message.
+
 ### `POST /api/v1/admin/messages`
 
 | Field | Rules |

@@ -8,11 +8,13 @@ on:
 jobs:
   bump-tag-version:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write
       packages: write
     concurrency:
-      cancel-in-progress: true
+      # Never cancel a run that may be pushing a tag
+      cancel-in-progress: false
       group: bump-version-${{ github.ref }}
     outputs:
       new_tag: ${{ steps.tag_version.outputs.new_tag }}
@@ -26,10 +28,9 @@ jobs:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
 
-
       - name: Generate Tag
         id: tag_version
-        uses: masgeek/github-tag-action@4
+        uses: masgeek/github-tag-action@4.0.0
         with:
           github_token: ${{ steps.app-token.outputs.token }}
           tag_prefix: ""
@@ -39,11 +40,11 @@ jobs:
           gitmoji: true                # understand ✨ feat(x): … and 💥 breaking commits
           extended_release_rules: true # also: accessibility/removal → minor; security/refactor/build → patch
           fetch_all_tags: true
-          create_release: true         # GitHub Release with the changelog as its body
+          create_release: false        # the release step below creates the one release (it also marks it latest)
 
-
-
+      # No new tag (docs/ci/chore only) means nothing to release and nothing to build
       - name: Create a GitHub release
+        if: steps.tag_version.outputs.new_tag != ''
         uses: ncipollo/release-action@v1.21.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -57,7 +58,7 @@ jobs:
 
   check-and-build:
     needs: bump-tag-version
-    if: needs.bump-tag-version.result == 'success'
+    if: needs.bump-tag-version.outputs.new_tag != ''
     permissions:
       contents: read
       packages: write
@@ -66,4 +67,3 @@ jobs:
       dockerfile: Dockerfile
       image_name: ghcr.io/iita-akilimo/akilimo-api
       specific_tag: ${{ needs.bump-tag-version.outputs.new_tag }}
-      force_rebuild: true

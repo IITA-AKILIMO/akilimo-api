@@ -6,6 +6,7 @@
  * For licence information, see the LICENCE file.
  */
 
+use App\Auth\TokenAbility;
 use App\Http\Controllers\Api\AppVersionController;
 use App\Http\Controllers\Api\CassavaUnitsController;
 use App\Http\Controllers\Api\CurrencyController;
@@ -21,8 +22,8 @@ use Illuminate\Support\Facades\Route;
 // ── Partner — price submissions (requires prices:write) ───────────────────────
 Route::middleware(['throttle:write', 'auth.token:prices:write'])->prefix('v1/partner')->group(function () {});
 
-// ── Admin — lookup data CRUD (requires write)─────────────────────────────────
-Route::middleware(['throttle:admin-write', 'auth.token:write'])->prefix('v1/admin')->group(function () {
+// ── Admin — lookup data CRUD (requires the wildcard ability) ──────────────────
+Route::middleware(['throttle:admin-write', 'auth.token:' . TokenAbility::WILDCARD])->prefix('v1/admin')->group(function () {
     Route::apiResource('fertilizers', FertilizerController::class)->only(['store', 'update', 'destroy']);
     Route::apiResource('starch-prices', StarchPricesController::class)->only(['store', 'update', 'destroy']);
     Route::apiResource('starch-factories', StarchFactoryController::class)->only(['store', 'update', 'destroy']);
@@ -32,11 +33,16 @@ Route::middleware(['throttle:admin-write', 'auth.token:write'])->prefix('v1/admi
     Route::apiResource('price-catalogue', PriceCatalogueController::class)->only(['store', 'update', 'destroy']);
     Route::get('messages', [MessageController::class, 'adminIndex']);
     Route::post('messages', [MessageController::class, 'store']);
+});
+
+// ── Admin — app version gate (the release workflow's key needs only app-versions:write; the wildcard also passes) ──
+Route::middleware(['throttle:admin-write', 'auth.token:app-versions:write'])->prefix('v1/admin')->group(function () {
+    Route::get('app/version', [AppVersionController::class, 'show']);
     Route::put('app/version', [AppVersionController::class, 'update']);
 });
 
-// ── Admin — user management (requires admin) ──────────────────────────────────
-Route::middleware(['throttle:write', 'auth.token:admin'])->prefix('v1/admin')->group(function () {
+// ── Admin — user management (requires the wildcard ability) ───────────────────
+Route::middleware(['throttle:write', 'auth.token:' . TokenAbility::WILDCARD])->prefix('v1/admin')->group(function () {
     Route::get('users', [UserController::class, 'index']);
     Route::post('users', [UserController::class, 'store']);
     Route::get('users/{id}', [UserController::class, 'show']);

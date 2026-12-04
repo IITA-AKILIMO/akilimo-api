@@ -57,9 +57,37 @@ class RecommendationController extends Controller
      *
      * @throws \JsonException
      */
-    public function computeRecommendations(ComputeRequest $request): RecommendationResource
+    public function computeRecommendations(ComputeRequest $request): JsonResponse|RecommendationResource
     {
         $result = $this->recommendationService->compute(droidRequest: $request->toArray(), userId: $request->attributes->get('farmer_id'));
+
+        // The compute service was unreachable: an error (503), but the request is saved and retried; the body says so and carries
+        // the request_id to poll GET /v1/recommendations/{request_id} (a push also arrives). Same error shape as every other failure.
+        if ($result['queued'] ?? false) {
+            $retryAfter = (int)(config('compute-fallback.backoff_seconds')[0] ?? 30);
+
+            return response()->json([
+                // `message` is plain language for the farmer, shown as it is in the app: no technical detail
+                'message' => $result['message'],
+                'status' => Response::HTTP_SERVICE_UNAVAILABLE,
+                'queued' => true,
+                'request_id' => $result['request_id'],
+                'retry_after' => $retryAfter,
+            ], Response::HTTP_SERVICE_UNAVAILABLE)->header('Retry-After', (string)$retryAfter);
+        }
+
+        return RecommendationResource::make($result);
+    }
+
+    /**
+     * A recommendation that was queued because the compute service was unreachable: still queued (poll again after `retry_after`
+     * seconds), completed (the result, same shape as the compute answer) or failed. 404 for any other request, for an unknown id
+     * and for one that belongs to another farmer's account.
+     */
+    public function show(Request $request, string $requestId): RecommendationResource
+    {
+        $result = $this->recommendationService->queuedResult($requestId, $request->attributes->get('farmer_id'));
+        abort_if($result === null, Response::HTTP_NOT_FOUND, 'Recommendation not found.');
 
         return RecommendationResource::make($result);
     }

@@ -67,7 +67,7 @@ it('offers a partner only themselves and the partner abilities', function () {
             ->has('users', 1)
             ->where('users.0.id', $partner->id)
             ->where('canWildcard', false)
-            ->where('abilities', fn ($abilities) => !collect($abilities)->contains(TokenAbility::ADMIN)));
+            ->where('abilities', fn ($abilities) => !collect($abilities)->contains(TokenAbility::WILDCARD)));
 });
 
 it('refuses a partner a key for another user', function () {
@@ -81,7 +81,7 @@ it('refuses a partner a key for another user', function () {
     expect(ApiKey::where('user_id', $admin->id)->exists())->toBeFalse();
 });
 
-it('refuses a partner admin, wildcard and empty abilities', function (array $abilities) {
+it('refuses a partner the wildcard, empty and legacy abilities', function (array $abilities) {
     $partner = scopeUser(EnumUserRole::Partner);
 
     $this->actingAs($partner)
@@ -90,11 +90,11 @@ it('refuses a partner admin, wildcard and empty abilities', function (array $abi
 
     expect(ApiKey::where('user_id', $partner->id)->exists())->toBeFalse();
 })->with([
-    'admin' => [[TokenAbility::ADMIN]],
     'wildcard' => [[TokenAbility::WILDCARD]],
-    'empty (wildcard)' => [[]],
+    'empty' => [[]],
     'mcp:verify-keys' => [[TokenAbility::MCP_VERIFY_KEYS]],
-    'broad write' => [[TokenAbility::WRITE]],
+    'legacy write' => [['write']],
+    'legacy admin' => [['admin']],
 ]);
 
 it('lets a partner create their own key with partner and MCP abilities', function () {
@@ -125,26 +125,67 @@ it('answers 404 when a partner touches another user\'s key', function () {
         ->and($key->is_active)->toBeTrue();
 });
 
-it('refuses a partner widening their own key to admin', function () {
+it('refuses a partner widening their own key to the wildcard', function () {
     $partner = scopeUser(EnumUserRole::Partner);
     $key = scopeKey($partner, TokenAbility::PARTNER_ABILITIES);
 
     $this->actingAs($partner)
-        ->put("/admin/api-keys/{$key->id}", ['user_id' => $partner->id, 'name' => 'mine', 'abilities' => [TokenAbility::ADMIN]])
+        ->put("/admin/api-keys/{$key->id}", ['user_id' => $partner->id, 'name' => 'mine', 'abilities' => [TokenAbility::WILDCARD]])
         ->assertSessionHasErrors('abilities.0');
 
     expect($key->refresh()->abilities)->toBe(TokenAbility::PARTNER_ABILITIES);
 });
 
-it('still lets an admin create any key for any user', function () {
+it('lets an admin create a wildcard key, stored as no abilities', function () {
     $admin = scopeUser(EnumUserRole::Admin);
     $partner = scopeUser(EnumUserRole::Partner);
 
     $this->actingAs($admin)
-        ->post('/admin/api-keys', ['user_id' => $partner->id, 'name' => 'by admin', 'abilities' => [TokenAbility::ADMIN]])
+        ->post('/admin/api-keys', ['user_id' => $partner->id, 'name' => 'by admin', 'abilities' => [TokenAbility::WILDCARD, TokenAbility::MCP_USE]])
         ->assertOk();
 
-    expect(ApiKey::where('user_id', $partner->id)->first()->abilities)->toBe([TokenAbility::ADMIN]);
+    $key = ApiKey::where('user_id', $partner->id)->first();
+    expect($key->abilities)->toBeNull()
+        ->and($key->can(TokenAbility::PRICES_WRITE))->toBeTrue();
+});
+
+it('lets an admin create a key with chosen abilities for any user', function () {
+    $admin = scopeUser(EnumUserRole::Admin);
+    $partner = scopeUser(EnumUserRole::Partner);
+
+    $this->actingAs($admin)
+        ->post('/admin/api-keys', ['user_id' => $partner->id, 'name' => 'chosen', 'abilities' => [TokenAbility::MCP_VERIFY_KEYS]])
+        ->assertOk();
+
+    expect(ApiKey::where('user_id', $partner->id)->first()->abilities)->toBe([TokenAbility::MCP_VERIFY_KEYS]);
+});
+
+it('no longer treats an empty admin selection as the wildcard', function () {
+    $admin = scopeUser(EnumUserRole::Admin);
+
+    $this->actingAs($admin)
+        ->post('/admin/api-keys', ['user_id' => $admin->id, 'name' => 'empty', 'abilities' => []])
+        ->assertSessionHasErrors('abilities');
+
+    expect(ApiKey::where('user_id', $admin->id)->exists())->toBeFalse();
+});
+
+it('shows a wildcard key to its editor as the wildcard', function () {
+    $admin = scopeUser(EnumUserRole::Admin);
+    $key = scopeKey($admin, null);
+
+    $this->actingAs($admin)->get("/admin/api-keys/{$key->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('apiKey.abilities', [TokenAbility::WILDCARD]));
+});
+
+it('keeps the admin API for the wildcard alone', function () {
+    $admin = scopeUser(EnumUserRole::Admin);
+    $narrow = scopeKey($admin, [TokenAbility::PRICES_WRITE, TokenAbility::FEEDBACK_WRITE]);
+    $wild = scopeKey($admin, null);
+
+    expect($narrow->can(TokenAbility::WILDCARD))->toBeFalse()
+        ->and($wild->can(TokenAbility::WILDCARD))->toBeTrue();
 });
 
 // ── API: a new key never does more than the key or token that creates it ───────
@@ -168,7 +209,7 @@ it('refuses a key that grants more than the caller has', function (array $abilit
 
     expect(ApiKey::where('user_id', $user->id)->exists())->toBeFalse();
 })->with([
-    'admin' => [[TokenAbility::ADMIN]],
+    'wildcard' => [[TokenAbility::WILDCARD]],
     'no abilities (wildcard)' => [[]],
     'compute' => [[TokenAbility::RECOMMENDATIONS_COMPUTE]],
 ]);

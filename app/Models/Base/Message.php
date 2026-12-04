@@ -24,9 +24,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property Carbon|null $expires_at
  * @property string $id
  * @property string|null $language
+ * @property string|null $push_error
+ * @property string $push_status
  * @property Carbon|null $pushed_at
  * @property string|null $recipient_device_token
  * @property int|null $recipient_user_id
+ * @property string|null $request_id
  * @property string|null $target
  * @property string $title
  * @property EnumMessageType $type
@@ -43,9 +46,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Message whereExpiresAt($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Message whereId($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Message whereLanguage($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Message wherePushError($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Message wherePushStatus($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Message wherePushedAt($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Message whereRecipientDeviceToken($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Message whereRecipientUserId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Message whereRequestId($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Message whereTarget($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Message whereTitle($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Message whereType($value)
@@ -79,10 +85,13 @@ class Message extends BaseModel
         'title',
         'body',
         'target',
+        'request_id',
         'recipient_device_token',
         'recipient_user_id',
         'expires_at',
         'pushed_at',
+        'push_status',
+        'push_error',
         'created_by',
     ];
 
