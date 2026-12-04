@@ -21,13 +21,13 @@ use Illuminate\Support\Facades\DB;
  * undated Indorama price list (low confidence). Check both against a supplier.
  */
 return new class extends Migration {
-    private const COUNTRY = 'NG';
+    private const string COUNTRY = 'NG';
 
-    private const ITEMS = ['urea', 'NPK151515'];
+    private const array ITEMS = ['urea', 'NPK151515'];
 
-    private const NOTE_UP = 'Activated so the fertilizer is listed in Nigeria (November 2026 tester feedback). Check the price against a supplier.';
+    private const string NOTE_UP = 'Activated so the fertilizer is listed in Nigeria (November 2026 tester feedback). Check the price against a supplier.';
 
-    private const NOTE_DOWN = 'Returned to draft by rolling back the Nigeria Urea and NPK 15:15:15 activation.';
+    private const string NOTE_DOWN = 'Returned to draft by rolling back the Nigeria Urea and NPK 15:15:15 activation.';
 
     public function up(): void
     {
@@ -65,7 +65,7 @@ return new class extends Migration {
                     ->where('status', 'active')
                     ->first();
 
-                if ($row === null || ! DB::table('price_catalogue_history')
+                if ($row === null || !DB::table('price_catalogue_history')
                     ->where('price_catalogue_id', $row->id)
                     ->where('action', 'activated')
                     ->where('note', self::NOTE_UP)
