@@ -193,7 +193,7 @@ function finishStep() {
     other.forEach(([c, nm]) => { const b = el('button', 'tab', nm); b.onclick = () => { tab = c; go(1) }; tabs.append(b) });
     body.append(tabs);
     const gp = el('div', 'gaps'); gp.append(el('b', '', 'Known gaps (not your fault if you see them)'));
-    ['The long legal texts (consent, deleting your account) are still in English only.', 'The Kiswahili and Kinyarwanda words still need to be checked by a native speaker.', 'Urea and NPK 15:15:15 in Nigeria only show once the AKILIMO team has updated the server.'].forEach(t => gp.append(el('div', '', '- ' + t)));
+    ['The long legal texts (consent, deleting your account) are still in English only.', 'The Kiswahili and Kinyarwanda words still need to be checked by a native speaker.', 'Urea and NPK 15:15:15 in Nigeria only show once the AKILIMO team has updated the server.', 'Someone who already accepted the legal pages and then restarts part way through the first set-up does not see the language page again.', 'Tractor access and weed control keep showing as completed even if the answer is changed later.'].forEach(t => gp.append(el('div', '', '- ' + t)));
     body.append(gp);
     return body;
 }
