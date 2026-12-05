@@ -62,8 +62,9 @@ const app = document.getElementById('app');
 
 function el(t, c, x) { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e }
 function flash(m) { let s = document.querySelector('.saved'); if (!s) { s = el('div', 'saved'); document.body.appendChild(s) } s.textContent = m; clearTimeout(flash.t); flash.t = setTimeout(() => s.remove(), 2500) }
-async function call(method, path, body) {
+async function call(method, path, body, keepalive) {
     const opt = {method, headers: {'X-CSRF-TOKEN': CSRF, 'Accept': 'application/json'}};
+    if (keepalive) opt.keepalive = true;
     if (body instanceof FormData) opt.body = body; else if (body) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body) }
     const r = await fetch(BASE + path, opt);
     if (!r.ok) { const e = new Error('http ' + r.status); e.status = r.status; try { e.data = await r.json() } catch (_) {} throw e }
@@ -73,16 +74,20 @@ function langs(k, c) { return k.languages.filter(l => (COUNTRY_LANGS[c] || []).i
 function list(c) { const o = []; let i = 0; CHECKS.forEach((k, idx) => { if ((k.country === 'ALL' || k.country === c) && langs(k, c).length) { i++; o.push({k, idx, n: i}) } }); return o }
 function counts(c) { let tot = 0, p = 0, f = 0; list(c).forEach(({k, idx}) => { for (const l of langs(k, c)) { tot++; const v = S.results[c + '.' + idx + '.' + l]; if (v === 'pass') p++; else if (v === 'fail') f++ } }); return {tot, p, f} }
 
-let dirty = false;
-async function flush() {
-    clearTimeout(timer);
-    if (!token || !dirty) return;
-    dirty = false;
-    try { await call('PUT', '/runs/' + token, {who: S.who, results: S.results, notes: S.notes}); flash('Saved') }
-    catch (e) { dirty = true; flash('Could not save. Check your internet; we will try again.'); timer = setTimeout(flush, 5000) }
+let dirty = false, saving = false;
+// One save at a time, so an older request can never finish after a newer one and overwrite it. Changes made while a save
+// runs are sent right after it; a refused or failed save keeps them pending and is retried.
+async function flush(keepalive) {
+    clearTimeout(timer); timer = null;
+    if (!token || !dirty || saving) return;
+    saving = true; dirty = false;
+    try { await call('PUT', '/runs/' + token, {who: S.who, results: S.results, notes: S.notes}, keepalive === true); flash('Saved') }
+    catch (e) { dirty = true; flash('Could not save. Check your internet; we will try again.'); timer = setTimeout(() => { timer = null; flush() }, 5000) }
+    saving = false;
+    if (dirty && !timer) flush();
 }
-function save() { dirty = true; clearTimeout(timer); timer = setTimeout(flush, 600) }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && dirty && token) { dirty = false; fetch(BASE + '/runs/' + token, {method: 'PUT', keepalive: true, headers: {'X-CSRF-TOKEN': CSRF, 'Accept': 'application/json', 'Content-Type': 'application/json'}, body: JSON.stringify({who: S.who, results: S.results, notes: S.notes})}).catch(() => { dirty = true }) } });
+function save() { dirty = true; clearTimeout(timer); timer = setTimeout(() => { timer = null; flush() }, 600) }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(true); else if (dirty) flush() });
 function shrink(file) {
     return new Promise((res, rej) => {
         const img = new Image(), u = URL.createObjectURL(file);
@@ -241,7 +246,12 @@ async function start() {
     for (const t of [fromUrl, saved]) {
         if (!t) continue;
         try { S = await call('GET', '/runs/' + t); S.who = Object.assign({name: '', phone: '', android: '', app: '', date: ''}, S.who); S.results = Array.isArray(S.results) || !S.results ? {} : S.results; S.notes = Array.isArray(S.notes) || !S.notes ? {} : S.notes; if (!S.who.date) S.who.date = today(); token = t; break }
-        catch (_) {}
+        catch (e) {
+            if (e.status === 404) continue; // this run is gone: try the next one, then start a new one
+            // A busy server or no internet is not a missing run: keep the saved link and let the tester try again
+            const msg = el('p', null, 'Could not open your saved test. Check your internet and try again.'), retry = el('button', 'nx', 'Try again'); retry.onclick = start;
+            app.replaceChildren(msg, retry); return;
+        }
     }
     if (!token) { try { token = (await call('POST', '/runs')).token } catch (_) { flash('Could not start. Check your internet and reload the page.') } }
     if (token) { try { localStorage.setItem(KEY, token) } catch (_) {} }
