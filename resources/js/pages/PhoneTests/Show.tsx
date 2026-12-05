@@ -11,6 +11,14 @@ interface Failed {
     screenshots: { id: number; url: string }[]
 }
 
+interface Attached {
+    country: string
+    section: string
+    todo: string
+    note: string | null
+    screenshots: { id: number; url: string }[]
+}
+
 interface Props {
     run: {
         id: number
@@ -24,6 +32,7 @@ interface Props {
         screenshots: number
     }
     failed: Failed[]
+    attached: Attached[]
 }
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
@@ -35,7 +44,7 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
     )
 }
 
-export default function PhoneTestsShow({ run, failed }: Props) {
+export default function PhoneTestsShow({ run, failed, attached }: Props) {
     return (
         <AdminLayout title={run.tester_name || 'Phone test'}>
             <p><Link href="/admin/phone-tests">&larr; All results</Link></p>
@@ -77,6 +86,31 @@ export default function PhoneTestsShow({ run, failed }: Props) {
                     </div>
                 </div>
             ))}
+
+            {attached.length > 0 && (
+                <>
+                    <h2 className="h5 mt-4 mb-3">Notes and pictures on other checks ({attached.length})</h2>
+                    {attached.map((a, i) => (
+                        <div key={i} className="card shadow-sm mb-2">
+                            <div className="card-body">
+                                <div className="text-muted small mb-1">
+                                    <span className="badge bg-secondary me-1">{a.country}</span>
+                                    {a.section}
+                                </div>
+                                <p className="fw-bold mb-1">{a.todo}</p>
+                                {a.note && <p className="mb-2">{a.note}</p>}
+                                <div className="d-flex flex-wrap gap-2">
+                                    {a.screenshots.map((s) => (
+                                        <a key={s.id} href={s.url} target="_blank" rel="noreferrer">
+                                            <img src={s.url} alt="Screenshot" width={140} height={140} className="rounded border" style={{ objectFit: 'cover' }} />
+                                        </a>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </>
+            )}
         </AdminLayout>
     )
 }

@@ -147,3 +147,21 @@ it('only accepts the languages a country is tested in', function () {
 
     expect(PhoneTestRun::where('token', $token)->first()->results)->toBe(['NG.0.en' => 'pass', 'TZ.0.sw' => 'pass']);
 });
+
+it('shows notes and pictures on checks that did not fail', function () {
+    $token = $this->postJson('/phone-test/runs')->json('token');
+    $this->putJson("/phone-test/runs/{$token}", ['who' => ['name' => 'Ada'], 'results' => ['NG.0.en' => 'pass'], 'notes' => ['NG.0' => 'Looked slow']]);
+    $this->postJson("/phone-test/runs/{$token}/screenshots", ['check' => 'NG.1', 'image' => UploadedFile::fake()->image('a.jpg')])->assertSuccessful();
+    $run = PhoneTestRun::where('token', $token)->first();
+
+    $this->actingAs(phoneTestAdmin())->get("/admin/phone-tests/{$run->id}")->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('PhoneTests/Show')->has('failed', 0)->has('attached', 2)->where('attached.0.note', 'Looked slow'));
+});
+
+it('keeps picture reads off the saving limit', function () {
+    config(['rate-limits.phone-test' => 1, 'rate-limits.read' => 50]);
+    $token = $this->postJson('/phone-test/runs')->json('token');
+    $this->getJson("/phone-test/runs/{$token}")->assertOk();
+    $this->getJson("/phone-test/runs/{$token}")->assertStatus(429);
+    $this->get("/phone-test/runs/{$token}/screenshots/999999")->assertNotFound();
+});

@@ -67,6 +67,7 @@ class PhoneTestController extends AdminController
             }
             $checkKey = $m[1] . '.' . $m[2];
             $failed[] = [
+                'check_key' => $checkKey,
                 'country' => PhoneTestChecklist::COUNTRIES[$m[1]] ?? $m[1],
                 'language' => $names[$m[3]] ?? $m[3],
                 'section' => $check['section'],
@@ -74,6 +75,31 @@ class PhoneTestController extends AdminController
                 'see' => $check['see'],
                 'note' => ($run->notes ?? [])[$checkKey] ?? null,
                 'screenshots' => $run->screenshots->where('check_key', $checkKey)->map(fn ($s) => [
+                    'id' => $s->id,
+                    'url' => route('admin.phone-tests.image', [$run->id, $s->id]),
+                ])->values()->all(),
+            ];
+        }
+
+        // Notes and pictures on checks that did not fail (passed or not answered) would otherwise never be seen
+        $failedKeys = collect($failed)->pluck('check_key')->all();
+        $attached = [];
+        foreach (array_unique(array_merge(array_keys($run->notes ?? []), $run->screenshots->pluck('check_key')->all())) as $checkKey) {
+            if (in_array($checkKey, $failedKeys, true) || !preg_match('/^([A-Z]{2})\.(\d+)$/', $checkKey, $m)) {
+                continue;
+            }
+            $check = PhoneTestChecklist::CHECKS[(int)$m[2]] ?? null;
+            $note = ($run->notes ?? [])[$checkKey] ?? null;
+            $shots = $run->screenshots->where('check_key', $checkKey);
+            if ($check === null || (($note === null || $note === '') && $shots->isEmpty())) {
+                continue;
+            }
+            $attached[] = [
+                'country' => PhoneTestChecklist::COUNTRIES[$m[1]] ?? $m[1],
+                'section' => $check['section'],
+                'todo' => $check['todo'],
+                'note' => $note,
+                'screenshots' => $shots->map(fn ($s) => [
                     'id' => $s->id,
                     'url' => route('admin.phone-tests.image', [$run->id, $s->id]),
                 ])->values()->all(),
@@ -92,7 +118,8 @@ class PhoneTestController extends AdminController
                 'failed' => count($failed),
                 'screenshots' => $run->screenshots->count(),
             ],
-            'failed' => $failed,
+            'failed' => array_map(fn ($f) => array_diff_key($f, ['check_key' => 1]), $failed),
+            'attached' => $attached,
         ]);
     }
 
