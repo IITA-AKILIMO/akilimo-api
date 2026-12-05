@@ -13,6 +13,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     Storage::fake('local');
@@ -115,8 +116,11 @@ it('keeps the admin results to signed-in admins and lists what failed', function
 
     $this->get('/admin/phone-tests')->assertRedirect();
 
-    $this->actingAs(phoneTestAdmin())->get('/admin/phone-tests')->assertOk()->assertSee('Ada');
-    $this->actingAs(phoneTestAdmin())->get("/admin/phone-tests/{$run->id}")->assertOk()->assertSee('What failed (1)')->assertSee('Kiswahili');
+    $this->actingAs(phoneTestAdmin())->get('/admin/phone-tests')->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('PhoneTests/Index')->where('runs.0.tester_name', 'Ada')->where('runs.0.failed', 1)->where('runs.0.passed', 1));
+
+    $this->actingAs(phoneTestAdmin())->get("/admin/phone-tests/{$run->id}")->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('PhoneTests/Show')->has('failed', 1)->where('failed.0.language', 'Kiswahili')->where('failed.0.country', 'Tanzania'));
 });
 
 it('saves results for every country in the app', function () {

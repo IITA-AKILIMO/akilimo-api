@@ -71,8 +71,6 @@ interface NavItem {
     also?: string[]
     /** Pages under this item's href that belong to another item. */
     exclude?: string[]
-    /** A page that is not an Inertia page (a plain Blade page): a normal link, so the browser loads it. */
-    external?: boolean
 }
 
 interface NavSection {
@@ -140,7 +138,7 @@ export const navigation: NavSection[] = [
         items: [
             { label: 'App versions', href: '/admin/app-versions', icon: 'phone', roles: ADMIN },
             { label: 'Messages', href: '/admin/messages', icon: 'phone', roles: ADMIN },
-            { label: 'Phone test results', href: '/admin/phone-tests', icon: 'feedback', roles: ADMIN, external: true },
+            { label: 'Phone test results', href: '/admin/phone-tests', icon: 'feedback', roles: ADMIN },
         ],
     },
     {
@@ -344,10 +342,9 @@ export default function Sidebar({ id, currentPath, collapsed }: SidebarProps) {
                                         const inArea = itemActive(item, currentPath) || !!activeChild(item, currentPath)
                                         const active = item.children ? currentPath === item.href : itemActive(item, currentPath)
                                         const showChildren = !!item.children && (inArea || filtering)
-                                        const NavLink = item.external ? 'a' : Link
                                         return (
                                             <li key={item.href} className="nav-item">
-                                                <NavLink
+                                                <Link
                                                     href={item.href}
                                                     className={`nav-link d-flex align-items-center gap-2${active ? ' active' : ''}`}
                                                     aria-current={active ? 'page' : undefined}
@@ -355,7 +352,7 @@ export default function Sidebar({ id, currentPath, collapsed }: SidebarProps) {
                                                 >
                                                     <Icon paths={ICONS[item.icon]} />
                                                     <span className="nav-label text-truncate">{item.label}</span>
-                                                </NavLink>
+                                                </Link>
                                                 {showChildren && (
                                                     <ul className="nav-sub list-unstyled" aria-label={`${item.label} pages`}>
                                                         {item.children!.map((child) => {

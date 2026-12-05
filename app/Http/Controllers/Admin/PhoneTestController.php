@@ -10,36 +10,50 @@ namespace App\Http\Controllers\Admin;
 
 use App\Models\PhoneTestRun;
 use App\Support\PhoneTestChecklist;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * What testers entered on the phone test page: one row per run, then the detail of a run with its pictures. Plain pages
- * for admins; the testers' own page is Web\PhoneTestController.
+ * What testers entered on the phone test page: one row per run, then the detail of a run with its pictures. The testers'
+ * own page is Web\PhoneTestController.
  */
-class PhoneTestController extends Controller
+class PhoneTestController extends AdminController
 {
-    public function index(): View
+    /** Most runs listed at once; the newest come first */
+    private const MAX_RUNS = 200;
+
+    public function index(): Response
     {
-        $runs = PhoneTestRun::withCount('screenshots')->latest()->get()->map(function (PhoneTestRun $run) {
+        $runs = PhoneTestRun::withCount('screenshots')->latest()->limit(self::MAX_RUNS)->get()->map(function (PhoneTestRun $run) {
             $results = collect($run->results ?? []);
 
             return [
-                'run' => $run,
+                'id' => $run->id,
+                'tester_name' => $run->tester_name,
+                'phone_model' => $run->phone_model,
+                'android_version' => $run->android_version,
+                'app_version' => $run->app_version,
+                'tested_on' => $run->tested_on?->toDateString(),
                 'passed' => $results->filter(fn ($v) => $v === 'pass')->count(),
                 'failed' => $results->filter(fn ($v) => $v === 'fail')->count(),
+                'screenshots' => $run->screenshots_count,
+                'updated_at' => $run->updated_at?->toIso8601String(),
             ];
         });
 
-        return view('admin.phone-tests-index', ['runs' => $runs]);
+        return Inertia::render('PhoneTests/Index', [
+            'runs' => $runs,
+            'test_url' => route('phone-test.show'),
+        ]);
     }
 
-    public function show(int $id): View
+    public function show(int $id): Response
     {
         $run = PhoneTestRun::with('screenshots')->findOrFail($id);
         $names = ['en' => 'English', 'sw' => 'Kiswahili', 'rw' => 'Kinyarwanda'];
+        $results = collect($run->results ?? []);
 
         // The failed checks first, with what the tester wrote and their pictures
         $failed = [];
@@ -55,13 +69,31 @@ class PhoneTestController extends Controller
             $failed[] = [
                 'country' => PhoneTestChecklist::COUNTRIES[$m[1]] ?? $m[1],
                 'language' => $names[$m[3]] ?? $m[3],
-                'check' => $check,
+                'section' => $check['section'],
+                'todo' => $check['todo'],
+                'see' => $check['see'],
                 'note' => ($run->notes ?? [])[$checkKey] ?? null,
-                'shots' => $run->screenshots->where('check_key', $checkKey),
+                'screenshots' => $run->screenshots->where('check_key', $checkKey)->map(fn ($s) => [
+                    'id' => $s->id,
+                    'url' => route('admin.phone-tests.image', [$run->id, $s->id]),
+                ])->values()->all(),
             ];
         }
 
-        return view('admin.phone-tests-show', ['run' => $run, 'failed' => $failed]);
+        return Inertia::render('PhoneTests/Show', [
+            'run' => [
+                'id' => $run->id,
+                'tester_name' => $run->tester_name,
+                'phone_model' => $run->phone_model,
+                'android_version' => $run->android_version,
+                'app_version' => $run->app_version,
+                'tested_on' => $run->tested_on?->toDateString(),
+                'passed' => $results->filter(fn ($v) => $v === 'pass')->count(),
+                'failed' => count($failed),
+                'screenshots' => $run->screenshots->count(),
+            ],
+            'failed' => $failed,
+        ]);
     }
 
     public function image(int $id, int $shot): StreamedResponse
