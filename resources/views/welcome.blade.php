@@ -21,8 +21,10 @@
         <div class="d-flex align-items-center gap-2">
             <div data-theme-switcher></div>
             @if (config('playground.enabled'))
+                <a href="/phone-test" class="btn btn-outline-secondary btn-sm">Phone test</a>
                 <a href="/playground" class="btn btn-outline-secondary btn-sm">Playground</a>
             @endif
+            <a href="/admin/phone-tests" class="btn btn-outline-secondary btn-sm">Test results</a>
         </div>
     </div>
 </nav>

@@ -1,9 +1,9 @@
 id,country,region,item,fertilizer_type,price,subsidised_price,unit,bag_kg,min_price,max_price,status,source,source_date,confidence,effective_from,currency
-1,NG,,urea,UREA,50000,,per_bag,50,,,draft,"IFDC Global Fertilizer Markets Today, 2 Jun 2026: Nigeria wholesale urea per 50 kg, May 2026",2026-06-02,medium,,NGN
+1,NG,,urea,UREA,50000,,per_bag,50,,,active,"IFDC Global Fertilizer Markets Today, 2 Jun 2026: Nigeria wholesale urea per 50 kg, May 2026",2026-06-02,medium,,NGN
 2,NG,,MOP,MOP,28000,,per_bag,50,,,draft,"Nigeria FG early procurement 2026 (Vanguard/NAN, 14 Jun 2026): MOP USD 400/t raw-material cost x about NGN 1,400/USD / 20 bags. Not a farm-gate price.",2026-06-14,low,,NGN
 3,NG,,DAP,DAP,54250,,per_bag,50,,,draft,"Nigeria FG early procurement 2026 (Vanguard/NAN, 14 Jun 2026): DAP USD 775/t raw-material cost x about NGN 1,400/USD / 20 bags. Not a farm-gate price.",2026-06-14,low,,NGN
 4,NG,,NPK201010,,48000,,per_bag,50,,,draft,"IFDC Global Fertilizer Markets Today, 2 Jun 2026: Nigeria wholesale NPK 20-10-10 per 50 kg",2026-06-02,medium,,NGN
-5,NG,,NPK151515,NPK_15_15_15,46900,,per_bag,50,,,draft,"Indorama ex-Kaduna price list, NPK 15-15-15 per 50 kg (undated page, read 2026-11-11)",,low,,NGN
+5,NG,,NPK151515,NPK_15_15_15,46900,,per_bag,50,,,active,"Indorama ex-Kaduna price list, NPK 15-15-15 per 50 kg (undated page, read 2026-11-11)",,low,,NGN
 6,NG,,TSP,TSP,13250,,per_bag,50,,,active,,,,,NGN
 7,NG,,NPK171717,,50300,,per_bag,50,,,active,"Proxy, no 17-17-17 listing (2026-11-27): Indorama ex-Kaduna NPK 15-15-15 per 50 kg. Check with a supplier.",2026-11-27,low,,NGN
 8,NG,,CAN,CAN,39500,,per_bag,50,,,draft,"Farmsquare 2025 guide: CAN average 37,000 to 42,000 per 50 kg (2025, not 2026)",,low,,NGN

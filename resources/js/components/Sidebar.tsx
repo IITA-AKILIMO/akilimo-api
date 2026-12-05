@@ -138,6 +138,7 @@ export const navigation: NavSection[] = [
         items: [
             { label: 'App versions', href: '/admin/app-versions', icon: 'phone', roles: ADMIN },
             { label: 'Messages', href: '/admin/messages', icon: 'phone', roles: ADMIN },
+            { label: 'Phone test results', href: '/admin/phone-tests', icon: 'feedback', roles: ADMIN },
         ],
     },
     {
