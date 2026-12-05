@@ -75,8 +75,8 @@ it('lists a fertilizer only once it has an active price, and links the prices to
 
     $priced = DB::table('vw_fertilizer_prices')->distinct()->pluck('fertilizer_key')->all();
 
-    // NG TSP has an active price and a link to its fertilizer; NG urea is a draft until reviewed
-    expect($priced)->toContain('TSP_NG')->and($priced)->not->toContain('UREA_NG');
+    // NG TSP, urea and NPK 15:15:15 have an active price and a link to their fertilizer; NG DAP is a draft until reviewed
+    expect($priced)->toContain('TSP_NG', 'UREA_NG', 'NPK_15_15_15_NG')->and($priced)->not->toContain('DAP_NG');
     expect(DB::table('price_catalogue')->where('country', 'NG')->where('item', 'TSP')->value('fertilizer_type'))->toBe('TSP');
 });
 
