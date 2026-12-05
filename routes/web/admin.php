@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\AppVersionController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\FeedbackController;
 use App\Http\Controllers\Admin\MessageController;
+use App\Http\Controllers\Admin\PhoneTestController;
 use App\Http\Controllers\Admin\RequestLogController;
 use App\Http\Controllers\Admin\UserController;
 use Illuminate\Support\Facades\Route;
@@ -54,6 +55,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:web', 'role:' . EnumUs
         // Which mobile app versions are current, and which are no longer allowed to run
         Route::get('app-versions', [AppVersionController::class, 'index'])->name('app-versions.index');
         Route::put('app-versions/{platform}', [AppVersionController::class, 'update'])->name('app-versions.update');
+        // What testers entered on the phone test page (/phone-test), and the pictures they attached
+        Route::get('phone-tests', [PhoneTestController::class, 'index'])->name('phone-tests.index');
+        Route::get('phone-tests/{id}', [PhoneTestController::class, 'show'])->whereNumber('id')->name('phone-tests.show');
+        Route::get('phone-tests/{id}/screenshots/{shot}', [PhoneTestController::class, 'image'])->whereNumber(['id', 'shot'])->name('phone-tests.image');
         // Messages for the mobile app's inbox, pushed through FCM
         Route::get('messages', [MessageController::class, 'index'])->name('messages.index');
         Route::get('messages/recipients', [MessageController::class, 'recipients'])->name('messages.recipients');

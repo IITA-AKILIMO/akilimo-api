@@ -32,6 +32,9 @@ return [
     /** Writes: user feedback, partner price updates, API key management and admin operations */
     'write' => (int)env('API_RATE_WRITE_PER_MINUTE', 30),
 
+    /** The phone test page (/phone-test): saving answers after each step, uploading and removing pictures, loading a run */
+    'phone-test' => (int)env('API_RATE_PHONE_TEST_PER_MINUTE', 120),
+
     /** POST /v1/recommendations/compute (the R service behind it is slow, so keep it modest in production) */
     'compute' => (int)env('API_RATE_COMPUTE_PER_MINUTE', 30),
 

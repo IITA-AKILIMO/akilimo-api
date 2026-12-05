@@ -30,8 +30,7 @@ use Illuminate\Support\Str;
 
 function noticeFcmOn(): void
 {
-    $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($key, $pem);
+    $pem = rsaTestKeyPem();
     config(['fcm.enabled' => true, 'fcm.project_id' => 'p', 'fcm.credentials' => json_encode(['client_email' => 'a@b.c', 'private_key' => $pem])]);
     cache()->forget('fcm.access_token');
 }
