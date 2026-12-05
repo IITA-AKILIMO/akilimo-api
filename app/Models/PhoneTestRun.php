@@ -27,7 +27,11 @@ class PhoneTestRun extends BasePhoneTestRun
         parent::__construct($attributes);
     }
 
-    /** The pictures the tester attached (the generated relation is phoneTestScreenshots) */
+    /**
+     * The pictures the tester attached (the generated relation is phoneTestScreenshots)
+     *
+     * @return HasMany<PhoneTestScreenshot, $this>
+     */
     public function screenshots(): HasMany
     {
         return $this->phoneTestScreenshots();
