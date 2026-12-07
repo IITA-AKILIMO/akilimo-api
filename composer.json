@@ -117,5 +117,6 @@
             "type": "vcs",
             "url": "https://github.com/masgeek/composer-scripts"
         }
-    ]
+    ],
+    "homepage": "https://akilmo.org"
 }
