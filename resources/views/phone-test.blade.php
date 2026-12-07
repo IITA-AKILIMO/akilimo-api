@@ -82,7 +82,13 @@ function counts(c) { let tot = 0, p = 0, f = 0; list(c).forEach(({k, idx}) => { 
 let dirty = false, saving = false;
 const PENDING = KEY + '_pending';
 // Answers not yet saved are also kept in this browser, so closing the page during a save cannot lose them
-function keepPending() { try { if (dirty || saving) localStorage.setItem(PENDING, JSON.stringify({token, who: S.who, results: S.results, notes: S.notes})); else localStorage.removeItem(PENDING) } catch (_) {} }
+// Only the fields this browser changed since the last confirmed save are kept (null = cleared), so restoring them later
+// cannot replace answers another phone saved in the meantime
+let CH = {who: {}, results: {}, notes: {}};
+function hasChanges() { return Object.values(CH).some(o => Object.keys(o).length) }
+function keepPending() { try { if (hasChanges()) localStorage.setItem(PENDING, JSON.stringify({token, changes: CH})); else localStorage.removeItem(PENDING) } catch (_) {} }
+function changed(part, key) { CH[part][key] = S[part][key] === undefined ? null : S[part][key] }
+function settle(sent) { for (const part in sent) for (const k in sent[part]) if (CH[part][k] === sent[part][k]) delete CH[part][k] }
 function firstError(e) { const m = e.data && e.data.errors ? Object.values(e.data.errors)[0] : null; return m ? m[0] : (e.data && e.data.message) || 'The server did not accept this' }
 // One save at a time, so an older request can never finish after a newer one and overwrite it. Changes made while a save
 // runs are sent right after it; a refused or failed save keeps them pending and is retried.
@@ -92,7 +98,8 @@ async function flush(keepalive) {
     saving = true; dirty = false;
     keepPending();
     let rejected = false;
-    try { await call('PUT', '/runs/' + token, {who: S.who, results: S.results, notes: S.notes}, keepalive === true); flash('Saved') }
+    const sent = JSON.parse(JSON.stringify(CH));
+    try { await call('PUT', '/runs/' + token, {who: S.who, results: S.results, notes: S.notes}, keepalive === true); settle(sent); flash('Saved') }
     catch (e) {
         dirty = true;
         if (e.status === 422) { rejected = true; flash('Not saved: ' + firstError(e) + '. Please correct it.') } // retrying the same refused values never works; the next edit tries again
@@ -102,7 +109,7 @@ async function flush(keepalive) {
     keepPending();
     if (dirty && !timer && !rejected) flush();
 }
-function save() { dirty = true; keepPending(); clearTimeout(timer); timer = setTimeout(() => { timer = null; flush() }, 600) }
+function save(part, key) { if (part) changed(part, key); dirty = true; keepPending(); clearTimeout(timer); timer = setTimeout(() => { timer = null; flush() }, 600) }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(true); else if (dirty) flush() });
 function shrink(file) {
     return new Promise((res, rej) => {
@@ -158,7 +165,7 @@ function checkCard(c, k, idx, n) {
         const bt = el('div', 'btns');
         [['pass', '✓ Pass', 'p'], ['fail', '✕ Fail', 'x']].forEach(([v, lbl, cl]) => {
             const b = el('button', cl + (S.results[key] === v ? ' on' : ''), lbl);
-            b.onclick = () => { if (S.results[key] === v) delete S.results[key]; else S.results[key] = v; save(); render() };
+            b.onclick = () => { if (S.results[key] === v) delete S.results[key]; else S.results[key] = v; save('results', key); render() };
             bt.append(b);
         });
         w.append(bt); lg.append(w);
@@ -167,7 +174,7 @@ function checkCard(c, k, idx, n) {
     const nk = c + '.' + idx, mine = S.shots.filter(s => s.check === nk);
     if (failed || UI.more[nk] || S.notes[nk] || mine.length) {
         const ta = document.createElement('textarea');
-        ta.maxLength = 1000; ta.placeholder = 'What went wrong?'; ta.value = S.notes[nk] || ''; ta.oninput = () => { S.notes[nk] = ta.value; save() }; card.append(ta);
+        ta.maxLength = 1000; ta.placeholder = 'What went wrong?'; ta.value = S.notes[nk] || ''; ta.oninput = () => { S.notes[nk] = ta.value; save('notes', nk) }; card.append(ta);
         const sh = el('div', 'shots');
         mine.forEach(s => {
             const w = el('div', 'shot'), im = document.createElement('img');
@@ -191,7 +198,7 @@ function startStep() {
         const w = el('div'); w.append(el('label', '', l + (hints[k] || '') + ' *')); const i = document.createElement('input'); if (k === 'date') i.type = 'date'; if (MAXLEN[k]) i.maxLength = MAXLEN[k]; i.value = S.who[k] || '';
         if (miss.includes(k)) { i.className = 'bad'; w.append(i, el('div', 'err', 'Please fill this in.')) }
         else w.append(i);
-        i.oninput = () => { S.who[k] = i.value; i.classList.remove('bad'); const e = w.querySelector('.err'); if (e) e.remove(); save() };
+        i.oninput = () => { S.who[k] = i.value; i.classList.remove('bad'); const e = w.querySelector('.err'); if (e) e.remove(); save('who', k) };
         g.append(w);
     });
     body.append(g, el('div', 'q', 'Which country are you testing? *'));
@@ -260,7 +267,9 @@ function render() {
 function restorePending() {
     try {
         const p = JSON.parse(localStorage.getItem(PENDING) || 'null');
-        if (p && p.token === token) { S.who = Object.assign(S.who, p.who); S.results = p.results || S.results; S.notes = p.notes || S.notes; dirty = true; setTimeout(flush, 0) }
+        if (!p || p.token !== token || !p.changes) return;
+        for (const part of ['who', 'results', 'notes']) for (const [k, v] of Object.entries(p.changes[part] || {})) { if (v === null) delete S[part][k]; else S[part][k] = v; CH[part][k] = v }
+        if (hasChanges()) { dirty = true; setTimeout(flush, 0) }
     } catch (_) {}
 }
 async function start() {
