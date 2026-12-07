@@ -14,8 +14,7 @@ use Illuminate\Support\Facades\Http;
 /** A service account JSON with a throwaway RSA key. */
 function fcmServiceAccountJson(): string
 {
-    $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($key, $pem);
+    $pem = rsaTestKeyPem();
 
     return json_encode([
         'client_email' => 'push@akilimo-test.iam.gserviceaccount.com',

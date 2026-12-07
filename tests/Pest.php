@@ -217,3 +217,28 @@ function seedCassavaCrop(): void
         'updated_at' => now(),
     ]);
 }
+
+
+/**
+ * A throwaway RSA private key (PEM) for the tests that sign a service account token. PHP on Windows may have no
+ * OPENSSL_CONF, and then openssl_pkey_new() fails; the openssl.cnf that ships with PHP is used in that case.
+ */
+function rsaTestKeyPem(): string
+{
+    $options = ['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA];
+    $key = openssl_pkey_new($options);
+
+    if ($key === false) {
+        $config = dirname(PHP_BINARY) . '/extras/ssl/openssl.cnf';
+        $key = is_file($config) ? openssl_pkey_new($options + ['config' => $config]) : false;
+        $exported = $key !== false && openssl_pkey_export($key, $pem, null, ['config' => $config]);
+    } else {
+        $exported = openssl_pkey_export($key, $pem);
+    }
+
+    if (!$exported) {
+        throw new RuntimeException('Could not make a test RSA key: ' . openssl_error_string());
+    }
+
+    return $pem;
+}

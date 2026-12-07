@@ -63,8 +63,7 @@ it('does not let anyone without a token send a message', function () {
 });
 
 it('stores a message and pushes it to the topics when FCM is configured', function () {
-    $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($key, $pem);
+    $pem = rsaTestKeyPem();
     config(['fcm.enabled' => true, 'fcm.project_id' => 'p', 'fcm.credentials' => json_encode(['client_email' => 'a@b.c', 'private_key' => $pem])]);
     Http::fake([
         'oauth2.googleapis.com/*' => Http::response(['access_token' => 't']),
@@ -91,8 +90,7 @@ it('keeps the message when the push is off, has no audience or fails', function 
     $this->postJson('/api/v1/admin/messages', ['type' => 'reminder', 'title' => 'T', 'body' => 'B'])
         ->assertCreated()->assertJsonPath('push', 'no_audience');
 
-    $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($key, $pem);
+    $pem = rsaTestKeyPem();
     config(['fcm.enabled' => true, 'fcm.project_id' => 'p', 'fcm.credentials' => json_encode(['client_email' => 'a@b.c', 'private_key' => $pem])]);
     // The push is only queued during the request; FCM failing later in the worker never loses the message
     Http::fake(['*' => Http::response(['error' => 'down'], 500)]);
