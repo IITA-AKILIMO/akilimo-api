@@ -14,8 +14,9 @@ use Illuminate\Support\Facades\DB;
  * when it has an active price). Testers in the November 2026 feedback could not find them. This activates the two rows
  * with a history entry, as an admin activation would, but without a reviewer (changed_by is empty).
  *
- * Only a row still in draft changes, so a price an admin has already edited or activated is left alone.
- * Rolling back puts the rows that this migration activated back to draft.
+ * Only an untouched seed row changes: a draft with no history entry of an edit, so a price an admin has edited (an edit
+ * returns it to draft for review) or activated is left alone. Rolling back puts a row back to draft only while this
+ * migration's activation is still the last entry of its history, so a later edit or approval is never undone.
  *
  * Source quality, for the next review: Urea is IFDC wholesale, 2 Jun 2026 (medium confidence). NPK 15:15:15 is an
  * undated Indorama price list (low confidence). Check both against a supplier.
@@ -39,7 +40,11 @@ return new class extends Migration {
                     ->where('status', 'draft')
                     ->first();
 
-                if ($row === null) {
+                // An edited draft is waiting for review: leave it for the admins
+                if ($row === null || $row->updated_by !== null || DB::table('price_catalogue_history')
+                    ->where('price_catalogue_id', $row->id)
+                    ->where('action', '<>', 'created')
+                    ->exists()) {
                     continue;
                 }
 
@@ -58,18 +63,23 @@ return new class extends Migration {
     {
         DB::transaction(function () {
             foreach (self::ITEMS as $item) {
-                // Only a row that this migration activated: its history has the activation note.
+                // Only a row that this migration activated and nobody has touched since: the last history entry is ours.
                 $row = DB::table('price_catalogue')
                     ->where('country', self::COUNTRY)
                     ->where('item', $item)
                     ->where('status', 'active')
                     ->first();
 
-                if ($row === null || !DB::table('price_catalogue_history')
+                if ($row === null) {
+                    continue;
+                }
+
+                $last = DB::table('price_catalogue_history')
                     ->where('price_catalogue_id', $row->id)
-                    ->where('action', 'activated')
-                    ->where('note', self::NOTE_UP)
-                    ->exists()) {
+                    ->orderByDesc('id')
+                    ->first();
+
+                if ($last === null || $last->action !== 'activated' || $last->note !== self::NOTE_UP) {
                     continue;
                 }
 

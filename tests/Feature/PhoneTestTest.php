@@ -9,6 +9,8 @@
 use App\Enums\EnumUserRole;
 use App\Models\PhoneTestRun;
 use App\Models\User;
+use App\Support\PhoneTestChecklist;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -126,12 +128,12 @@ it('keeps the admin results to signed-in admins and lists what failed', function
 it('saves results for every country in the app', function () {
     $token = $this->postJson('/phone-test/runs')->json('token');
     $results = [];
-    foreach (array_keys(\App\Support\PhoneTestChecklist::COUNTRIES) as $c) {
-        $results[\App\Support\PhoneTestChecklist::keys($c)[0]] = 'pass';
+    foreach (array_keys(PhoneTestChecklist::COUNTRIES) as $c) {
+        $results[PhoneTestChecklist::keys($c)[0]] = 'pass';
     }
 
     $this->putJson("/phone-test/runs/{$token}", ['results' => $results])->assertOk();
-    expect(PhoneTestRun::where('token', $token)->first()->results)->toBe($results)->and(array_keys(\App\Support\PhoneTestChecklist::COUNTRIES))->toBe(['NG', 'TZ', 'GH', 'RW', 'BI']);
+    expect(PhoneTestRun::where('token', $token)->first()->results)->toBe($results)->and(array_keys(PhoneTestChecklist::COUNTRIES))->toBe(['NG', 'TZ', 'GH', 'RW', 'BI']);
 });
 
 it('returns results and notes as objects even when empty', function () {
@@ -164,4 +166,37 @@ it('keeps picture reads off the saving limit', function () {
     $this->getJson("/phone-test/runs/{$token}")->assertOk();
     $this->getJson("/phone-test/runs/{$token}")->assertStatus(429);
     $this->get("/phone-test/runs/{$token}/screenshots/999999")->assertNotFound();
+});
+
+it('answers 422 for a note over 1000 characters without saving anything', function () {
+    $token = $this->postJson('/phone-test/runs')->json('token');
+
+    $this->putJson("/phone-test/runs/{$token}", ['notes' => ['NG.0' => str_repeat('a', 1001)]])->assertUnprocessable();
+    expect(PhoneTestRun::where('token', $token)->first()->notes)->toBe([]);
+});
+
+it('hands out a fresh CSRF token for a page whose session expired', function () {
+    $this->getJson('/phone-test/csrf')->assertOk()->assertJsonStructure(['token']);
+});
+
+it('keeps pictures on the configured disk, never the public one', function () {
+    config(['phone-test.disk' => 'other']);
+    Storage::fake('other');
+    $token = $this->postJson('/phone-test/runs')->json('token');
+
+    $id = $this->postJson("/phone-test/runs/{$token}/screenshots", ['check' => 'NG.0', 'image' => UploadedFile::fake()->image('a.jpg')])->assertCreated()->json('id');
+
+    expect(Storage::disk('other')->allFiles())->toHaveCount(1);
+    $this->get("/phone-test/runs/{$token}/screenshots/{$id}")->assertOk();
+});
+
+it('does not create a picture row when the file could not be written', function () {
+    $disk = Mockery::mock(Filesystem::class);
+    $disk->shouldReceive('putFile')->andReturn(false);
+    Storage::shouldReceive('disk')->andReturn($disk);
+    $token = $this->postJson('/phone-test/runs')->json('token');
+
+    $this->postJson("/phone-test/runs/{$token}/screenshots", ['check' => 'NG.0', 'image' => UploadedFile::fake()->image('a.jpg')])
+        ->assertStatus(500)->assertJsonPath('message', 'The picture could not be saved. Please try again.');
+    expect(PhoneTestRun::where('token', $token)->first()->screenshots()->count())->toBe(0);
 });

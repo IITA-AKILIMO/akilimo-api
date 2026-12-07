@@ -32,13 +32,17 @@ class PhoneTestController extends Controller
 
     private const MAX_PER_RUN = 60;
 
-    private const DISK = 'local';
-
     public function __construct(private readonly PhoneTestRunRepo $runs, private readonly PhoneTestScreenshotRepo $shots) {}
 
     public function show(): View
     {
         return view('phone-test', ['checks' => PhoneTestChecklist::CHECKS]);
+    }
+
+    /** A fresh CSRF token (and session) for a page whose own token has expired */
+    public function csrf(): JsonResponse
+    {
+        return response()->json(['token' => csrf_token()]);
     }
 
     /** Start a run. The answer carries the token the page keeps to come back to it. */
@@ -100,20 +104,29 @@ class PhoneTestController extends Controller
             'image' => ['required', 'file', 'mimetypes:image/jpeg,image/png,image/webp', 'max:5120'],
         ]);
 
-        $onCheck = $this->shots->countFor(runId: $run->id, checkKey: $data['check']);
-        if ($onCheck >= self::MAX_PER_CHECK || $this->shots->countFor(runId: $run->id) >= self::MAX_PER_RUN) {
+        $file = $request->file('image');
+        $disk = Storage::disk($this->disk());
+
+        // The run row is locked while the counts are read and the picture is added, so two uploads cannot both pass the limit
+        $shot = $this->shots->addWithinLimits(
+            run: $run,
+            checkKey: $data['check'],
+            maxPerCheck: self::MAX_PER_CHECK,
+            maxPerRun: self::MAX_PER_RUN,
+            store: function () use ($disk, $run, $file) {
+                $path = $disk->putFile(path: 'phone-test/' . $run->token, file: $file);
+
+                return $path === false ? null : ['path' => $path, 'mime' => $file->getMimeType(), 'size_bytes' => $file->getSize()];
+            },
+            discard: fn (string $path) => $disk->delete($path),
+        );
+
+        if ($shot === false) {
             return response()->json(data: ['message' => 'There are too many pictures here already. Remove one to add another.'], status: 422);
         }
-
-        $file = $request->file('image');
-        $path = Storage::disk(self::DISK)->putFile(path: 'phone-test/' . $run->token, file: $file);
-
-        $shot = $run->screenshots()->create([
-            'check_key' => $data['check'],
-            'path' => $path,
-            'mime' => $file->getMimeType(),
-            'size_bytes' => $file->getSize(),
-        ]);
+        if ($shot === null) {
+            return response()->json(data: ['message' => 'The picture could not be saved. Please try again.'], status: 500);
+        }
 
         return response()->json(data: ['id' => $shot->id, 'check' => $shot->check_key], status: 201);
     }
@@ -122,17 +135,22 @@ class PhoneTestController extends Controller
     {
         $shot = $this->shot(run: $this->run($token), id: $id);
 
-        return Storage::disk(self::DISK)->response($shot->path, null, ['Content-Type' => $shot->mime, 'Cache-Control' => 'private, max-age=3600']);
+        return Storage::disk($this->disk())->response($shot->path, null, ['Content-Type' => $shot->mime, 'Cache-Control' => 'private, max-age=3600']);
     }
 
     public function remove(string $token, int $id): JsonResponse
     {
         $shot = $this->shot(run: $this->run($token), id: $id);
 
-        Storage::disk(self::DISK)->delete($shot->path);
+        Storage::disk($this->disk())->delete($shot->path);
         $shot->delete();
 
         return response()->json(['removed' => true]);
+    }
+
+    private function disk(): string
+    {
+        return (string)config('phone-test.disk', 'local');
     }
 
     private function run(string $token): PhoneTestRun

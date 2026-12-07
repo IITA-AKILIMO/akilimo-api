@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Route;
 // (PLAYGROUND_ENABLED=false answers 404 here too).
 Route::middleware('playground')->prefix('phone-test')->name('phone-test.')->group(function () {
     Route::get('/', [PhoneTestController::class, 'show'])->name('show');
+    // A fresh CSRF token for a page left open until its session expired; the page keeps its pending answers
+    Route::get('/csrf', [PhoneTestController::class, 'csrf'])->middleware('throttle:read')->name('csrf');
     Route::post('/runs', [PhoneTestController::class, 'create'])->middleware('throttle:sensitive')->name('create');
 
     Route::prefix('runs/{token}')->whereUuid('token')->group(function () {

@@ -127,6 +127,6 @@ class PhoneTestController extends AdminController
     {
         $screenshot = PhoneTestRun::findOrFail($id)->screenshots()->whereKey($shot)->firstOrFail();
 
-        return Storage::disk('local')->response($screenshot->path, null, ['Content-Type' => $screenshot->mime]);
+        return Storage::disk((string)config('phone-test.disk', 'local'))->response($screenshot->path, null, ['Content-Type' => $screenshot->mime]);
     }
 }

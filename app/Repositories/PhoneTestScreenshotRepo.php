@@ -8,8 +8,10 @@
 
 namespace App\Repositories;
 
+use App\Models\PhoneTestRun;
 use App\Models\PhoneTestScreenshot;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @extends BaseRepo<PhoneTestScreenshot>
@@ -30,6 +32,36 @@ class PhoneTestScreenshotRepo extends BaseRepo
         }
 
         return $query->count();
+    }
+
+    /**
+     * Add a picture while holding a lock on the run, so concurrent uploads cannot exceed the limits.
+     *
+     * @param callable():(array{path: string, mime: ?string, size_bytes: int|false}|null) $store writes the file; null when it could not
+     * @param callable(string):mixed $discard removes a written file again when the row could not be created
+     * @return PhoneTestScreenshot|false|null false when a limit is reached, null when the file could not be written
+     */
+    public function addWithinLimits(PhoneTestRun $run, string $checkKey, int $maxPerCheck, int $maxPerRun, callable $store, callable $discard): PhoneTestScreenshot|false|null
+    {
+        return DB::transaction(function () use ($run, $checkKey, $maxPerCheck, $maxPerRun, $store, $discard) {
+            $run->newQuery()->whereKey($run->getKey())->lockForUpdate()->first();
+
+            if ($this->countFor($run->id, $checkKey) >= $maxPerCheck || $this->countFor($run->id) >= $maxPerRun) {
+                return false;
+            }
+
+            $file = $store();
+            if ($file === null) {
+                return;
+            }
+
+            try {
+                return $run->screenshots()->create(['check_key' => $checkKey] + $file);
+            } catch (\Throwable $e) {
+                $discard($file['path']);
+                throw $e;
+            }
+        });
     }
 
     /** One picture of a run (throws a 404 when it is not in this run) */

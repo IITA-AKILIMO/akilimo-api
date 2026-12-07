@@ -53,7 +53,7 @@ const COUNTRIES = @json(\App\Support\PhoneTestChecklist::COUNTRIES);
 const COUNTRY_LANGS = @json(\App\Support\PhoneTestChecklist::COUNTRY_LANGUAGES);
 const LANGS = [['en', 'English'], ['sw', 'Kiswahili'], ['rw', 'Kinyarwanda']];
 const BASE = @json(url('/phone-test'));
-const CSRF = document.querySelector('meta[name=csrf-token]').content;
+let CSRF = document.querySelector('meta[name=csrf-token]').content;
 const KEY = 'akilimo_phone_test_run';
 function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
 let S = {who: {name: '', phone: '', android: '', app: '', date: today()}, results: {}, notes: {}, shots: []};
@@ -62,11 +62,16 @@ const app = document.getElementById('app');
 
 function el(t, c, x) { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e }
 function flash(m) { let s = document.querySelector('.saved'); if (!s) { s = el('div', 'saved'); document.body.appendChild(s) } s.textContent = m; clearTimeout(flash.t); flash.t = setTimeout(() => s.remove(), 2500) }
-async function call(method, path, body, keepalive) {
+async function call(method, path, body, keepalive, again) {
     const opt = {method, headers: {'X-CSRF-TOKEN': CSRF, 'Accept': 'application/json'}};
     if (keepalive) opt.keepalive = true;
     if (body instanceof FormData) opt.body = body; else if (body) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body) }
     const r = await fetch(BASE + path, opt);
+    // An expired session refuses the old CSRF token (419): get a new one once and send the same request again
+    if (r.status === 419 && !again) {
+        const t = await fetch(BASE + '/csrf', {headers: {'Accept': 'application/json'}});
+        if (t.ok) { CSRF = (await t.json()).token; return call(method, path, body, keepalive, true) }
+    }
     if (!r.ok) { const e = new Error('http ' + r.status); e.status = r.status; try { e.data = await r.json() } catch (_) {} throw e }
     return r.json();
 }
@@ -75,18 +80,29 @@ function list(c) { const o = []; let i = 0; CHECKS.forEach((k, idx) => { if ((k.
 function counts(c) { let tot = 0, p = 0, f = 0; list(c).forEach(({k, idx}) => { for (const l of langs(k, c)) { tot++; const v = S.results[c + '.' + idx + '.' + l]; if (v === 'pass') p++; else if (v === 'fail') f++ } }); return {tot, p, f} }
 
 let dirty = false, saving = false;
+const PENDING = KEY + '_pending';
+// Answers not yet saved are also kept in this browser, so closing the page during a save cannot lose them
+function keepPending() { try { if (dirty || saving) localStorage.setItem(PENDING, JSON.stringify({token, who: S.who, results: S.results, notes: S.notes})); else localStorage.removeItem(PENDING) } catch (_) {} }
+function firstError(e) { const m = e.data && e.data.errors ? Object.values(e.data.errors)[0] : null; return m ? m[0] : (e.data && e.data.message) || 'The server did not accept this' }
 // One save at a time, so an older request can never finish after a newer one and overwrite it. Changes made while a save
 // runs are sent right after it; a refused or failed save keeps them pending and is retried.
 async function flush(keepalive) {
     clearTimeout(timer); timer = null;
     if (!token || !dirty || saving) return;
     saving = true; dirty = false;
+    keepPending();
+    let rejected = false;
     try { await call('PUT', '/runs/' + token, {who: S.who, results: S.results, notes: S.notes}, keepalive === true); flash('Saved') }
-    catch (e) { dirty = true; flash('Could not save. Check your internet; we will try again.'); timer = setTimeout(() => { timer = null; flush() }, 5000) }
+    catch (e) {
+        dirty = true;
+        if (e.status === 422) { rejected = true; flash('Not saved: ' + firstError(e) + '. Please correct it.') } // retrying the same refused values never works; the next edit tries again
+        else { flash('Could not save. Check your internet; we will try again.'); timer = setTimeout(() => { timer = null; flush() }, 5000) }
+    }
     saving = false;
-    if (dirty && !timer) flush();
+    keepPending();
+    if (dirty && !timer && !rejected) flush();
 }
-function save() { dirty = true; clearTimeout(timer); timer = setTimeout(() => { timer = null; flush() }, 600) }
+function save() { dirty = true; keepPending(); clearTimeout(timer); timer = setTimeout(() => { timer = null; flush() }, 600) }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(true); else if (dirty) flush() });
 function shrink(file) {
     return new Promise((res, rej) => {
@@ -108,8 +124,9 @@ async function addShots(check, files) {
             const fd = new FormData(); fd.append('check', check); fd.append('image', await shrink(f), 'screenshot.jpg');
             const r = await call('POST', '/runs/' + token + '/screenshots', fd); S.shots.push({id: r.id, check: r.check});
         }
-        flash('Uploaded'); render();
+        flash('Uploaded');
     } catch (e) { flash(e.data && e.data.message ? e.data.message : 'Could not upload that picture') }
+    render(); // pictures saved before a failed one must show too
 }
 async function removeShot(id) {
     try { await call('DELETE', '/runs/' + token + '/screenshots/' + id); S.shots = S.shots.filter(s => s.id !== id); render() }
@@ -123,6 +140,7 @@ function groupsFor(c) {
     list(c).forEach(it => { let g = groups.find(x => x.name === it.k.section); if (!g) { g = {name: it.k.section, items: []}; groups.push(g) } g.items.push(it) });
     return groups;
 }
+const MAXLEN = {name: 120, phone: 120, android: 40, app: 40};
 const REQUIRED = [['name', 'Your name'], ['phone', 'Phone make and model'], ['android', 'Android version'], ['app', 'AKILIMO app version'], ['date', 'Date of the test']];
 function missing() { return REQUIRED.filter(([k]) => !String(S.who[k] || '').trim()).map(([k]) => k) }
 function go(n) {
@@ -149,7 +167,7 @@ function checkCard(c, k, idx, n) {
     const nk = c + '.' + idx, mine = S.shots.filter(s => s.check === nk);
     if (failed || UI.more[nk] || S.notes[nk] || mine.length) {
         const ta = document.createElement('textarea');
-        ta.placeholder = 'What went wrong?'; ta.value = S.notes[nk] || ''; ta.oninput = () => { S.notes[nk] = ta.value; save() }; card.append(ta);
+        ta.maxLength = 1000; ta.placeholder = 'What went wrong?'; ta.value = S.notes[nk] || ''; ta.oninput = () => { S.notes[nk] = ta.value; save() }; card.append(ta);
         const sh = el('div', 'shots');
         mine.forEach(s => {
             const w = el('div', 'shot'), im = document.createElement('img');
@@ -170,7 +188,7 @@ function startStep() {
     body.append(el('p', 'lead', 'Thank you for testing AKILIMO. This takes a few minutes for each part. Do what each line says on your phone, then press Pass or Fail. Your answers are saved as you go.'));
     const g = el('div', 'who'), hints = {android: ' (Settings > About phone)', app: ' (in Settings)'}, miss = UI.showErr ? missing() : [];
     REQUIRED.forEach(([k, l]) => {
-        const w = el('div'); w.append(el('label', '', l + (hints[k] || '') + ' *')); const i = document.createElement('input'); if (k === 'date') i.type = 'date'; i.value = S.who[k] || '';
+        const w = el('div'); w.append(el('label', '', l + (hints[k] || '') + ' *')); const i = document.createElement('input'); if (k === 'date') i.type = 'date'; if (MAXLEN[k]) i.maxLength = MAXLEN[k]; i.value = S.who[k] || '';
         if (miss.includes(k)) { i.className = 'bad'; w.append(i, el('div', 'err', 'Please fill this in.')) }
         else w.append(i);
         i.oninput = () => { S.who[k] = i.value; i.classList.remove('bad'); const e = w.querySelector('.err'); if (e) e.remove(); save() };
@@ -239,13 +257,20 @@ function render() {
     const next = el('button', 'nx', step === last ? 'Back to start' : step === last - 1 ? 'Finish' : 'Next'); next.onclick = () => go(step === last ? 0 : step + 1);
     nav.append(back, next); app.append(nav);
 }
+function restorePending() {
+    try {
+        const p = JSON.parse(localStorage.getItem(PENDING) || 'null');
+        if (p && p.token === token) { S.who = Object.assign(S.who, p.who); S.results = p.results || S.results; S.notes = p.notes || S.notes; dirty = true; setTimeout(flush, 0) }
+    } catch (_) {}
+}
 async function start() {
-    render();
+    // The form stays out of reach until the saved run is loaded, so nothing typed can be replaced by the older server copy
+    app.replaceChildren(el('p', null, 'Loading...'));
     const fromUrl = new URLSearchParams(location.search).get('run');
     let saved = null; try { saved = localStorage.getItem(KEY) } catch (_) {}
     for (const t of [fromUrl, saved]) {
         if (!t) continue;
-        try { S = await call('GET', '/runs/' + t); S.who = Object.assign({name: '', phone: '', android: '', app: '', date: ''}, S.who); S.results = Array.isArray(S.results) || !S.results ? {} : S.results; S.notes = Array.isArray(S.notes) || !S.notes ? {} : S.notes; if (!S.who.date) S.who.date = today(); token = t; break }
+        try { S = await call('GET', '/runs/' + t); S.who = Object.assign({name: '', phone: '', android: '', app: '', date: ''}, S.who); S.results = Array.isArray(S.results) || !S.results ? {} : S.results; S.notes = Array.isArray(S.notes) || !S.notes ? {} : S.notes; if (!S.who.date) S.who.date = today(); token = t; restorePending(); break }
         catch (e) {
             if (e.status === 404) continue; // this run is gone: try the next one, then start a new one
             // A busy server or no internet is not a missing run: keep the saved link and let the tester try again
