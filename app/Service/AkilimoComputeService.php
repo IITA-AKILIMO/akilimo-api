@@ -57,7 +57,14 @@ class AkilimoComputeService
         try {
             $response = Http::baseUrl($this->baseUrl)
                 ->timeout($this->timeout)
-                ->retry($this->retries)
+                // Retry connection errors and 5xx only; a 4xx (the engine rejected the input) never changes on a retry.
+                // throw: false hands the last response back, so the body below is parsed instead of a raw RequestException.
+                ->retry(
+                    $this->retries,
+                    0,
+                    static fn (\Throwable $e) => !($e instanceof RequestException && $e->response->clientError()),
+                    throw: false,
+                )
                 ->acceptJson()
                 ->post($this->endpoint, $payload);
         } catch (ConnectionException $e) {
@@ -100,7 +107,12 @@ class AkilimoComputeService
 
         $code = $body['data']['code'] ?? $body['code'] ?? null;
 
-        throw new RecommendationException($message, $response->status(), is_string($code) ? ['code' => $code] : []);
+        // The body is what api_requests keeps as the response, so it carries the engine's full message too
+        throw new RecommendationException(
+            $message,
+            $response->status(),
+            ['message' => $message, 'status_code' => $response->status()] + (is_string($code) ? ['code' => $code] : []),
+        );
     }
 
     /**

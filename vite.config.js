@@ -1,6 +1,7 @@
 import {defineConfig} from 'vite';
 import laravel from 'laravel-vite-plugin';
 import react from '@vitejs/plugin-react';
+
 const kebabCase = name => name
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
     .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
@@ -38,9 +39,23 @@ export default defineConfig({
     server: {
         watch: {
             ignored: [
-                '**/storage/framework/views/**',
+                '**/storage/**',
+                '**/vendor/**',
+                '**/public/build/**',
+                '**/.git/**',
+                '**/bootstrap/cache/**',
             ],
         },
+    },
+    optimizeDeps: {
+        include: [
+            'react',
+            'react-dom',
+            'react-dom/client',
+            'leaflet',
+            'react-leaflet',
+            '@inertiajs/react',
+        ],
     },
     css: {
         preprocessorOptions: {
