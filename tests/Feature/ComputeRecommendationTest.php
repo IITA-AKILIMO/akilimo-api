@@ -124,6 +124,20 @@ it('passes the compute service rejection reason and code on to the client', func
         ->assertJsonPath('message', 'Planting date and cultivar (PDC) recommendations are not available for country: TZ');
 });
 
+it('does not retry a 400 and keeps the full engine message in the request log', function () {
+    $message = 'Scheduled planting cannot be computed for PD=2026-12-25 and HD=2027-08-28 — the time from planting to harvest must be between 235 and 452 days';
+    Http::fake(['*' => Http::response(['status' => '400 - bad request', 'version' => '1', 'data' => ['message' => $message, 'code' => 'invalid_input']], 400)]);
+    Cache::flush();
+
+    $this->postJson('/api/v1/recommendations/compute', validComputePayload())
+        ->assertStatus(400)
+        ->assertJsonPath('code', 'invalid_input')
+        ->assertJsonPath('message', $message);
+
+    Http::assertSentCount(1);
+    expect(\App\Models\ApiRequest::query()->latest('id')->first()->plumber_response)->toContain($message);
+});
+
 it('returns 422 when required fields are missing', function () {
     $this->postJson('/api/v1/recommendations/compute', [])
         ->assertUnprocessable();
