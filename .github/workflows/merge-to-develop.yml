@@ -22,7 +22,7 @@ jobs:
       # The GitHub App token does.
       - name: Create GitHub App token
         id: app-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
@@ -33,7 +33,7 @@ jobs:
           fetch-depth: 0
 
       - name: Create pull request to develop
-        uses: devops-infra/action-pull-request@v1.4.0
+        uses: devops-infra/action-pull-request@v1.4.1
         with:
           github_token: ${{ steps.app-token.outputs.token }}
           title: "Merge ${{ github.ref_name }} to develop"
